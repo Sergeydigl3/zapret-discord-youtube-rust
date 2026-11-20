@@ -475,20 +475,15 @@ fn run_autotune(args: &Cli) -> Result<(), String> {
     if zapret_wrapper::run::queue_in_use() {
         return Err(rust_i18n::t!("autotune_err_nfqws_running").to_string());
     }
-    if !paths::nfqws_installed() {
-        return Err(rust_i18n::t!("msg_err_nfqws_missing").to_string());
-    }
-    if !paths::strategies_installed() {
-        return Err(rust_i18n::t!("msg_err_strat_missing").to_string());
-    }
+    ensure_runtime_installed()?;
 
-    let cfg = effective_config(args)?;
+    let _cfg = effective_config(args)?;
     let autotune_config = build_autotune_config(args)?;
 
     #[cfg(target_os = "linux")]
-    let interface = args.run.interface.clone().unwrap_or_else(|| cfg.interface.clone());
+    let interface = args.run.interface.clone().unwrap_or_else(|| _cfg.interface.clone());
     #[cfg(target_os = "linux")]
-    let backend = zapret_core::firewall::LinuxBackend::from_config(&cfg.backend);
+    let backend = zapret_core::firewall::LinuxBackend::from_config(&_cfg.backend);
     #[cfg(target_os = "windows")]
     let backend = zapret_core::firewall::windivert::WinDivertBackend;
 
@@ -563,19 +558,15 @@ fn parse_presets(value: &str) -> Result<Vec<usize>, String> {
         if token.eq_ignore_ascii_case("all") {
             return Ok((0..domains::PRESETS.len()).collect());
         }
-        if let Ok(index) = token.parse::<usize>() {
-            if index < domains::PRESETS.len() {
-                indices.push(index);
-                continue;
-            }
+        if let Some(index) = token.parse::<usize>().ok().filter(|&i| i < domains::PRESETS.len()) {
+            indices.push(index);
+            continue;
         }
-        match domains::PRESETS
+        let index = domains::PRESETS
             .iter()
             .position(|preset| preset.name.eq_ignore_ascii_case(&token))
-        {
-            Some(index) => indices.push(index),
-            None => return Err(rust_i18n::t!("cli_err_presets").replace("{}", &token).to_string()),
-        }
+            .ok_or_else(|| rust_i18n::t!("cli_err_presets").replace("{}", &token).to_string())?;
+        indices.push(index);
     }
     indices.sort_unstable();
     indices.dedup();
@@ -596,22 +587,22 @@ fn parse_strategies(value: &str, all: &[String]) -> Result<Vec<usize>, String> {
 
     let mut indices = Vec::new();
     for token in tokens {
-        if let Ok(index) = token.parse::<usize>() {
-            if index < all.len() {
-                indices.push(index);
-                continue;
-            }
+        if let Some(index) = token.parse::<usize>().ok().filter(|&i| i < all.len()) {
+            indices.push(index);
+            continue;
         }
-        match all.iter().position(|name| {
-            name.eq_ignore_ascii_case(&token)
-                || name.eq_ignore_ascii_case(&format!("{}.bat", token))
-                || name
-                    .strip_suffix(".bat")
-                    .is_some_and(|stem| stem.eq_ignore_ascii_case(&token))
-        }) {
-            Some(index) => indices.push(index),
-            None => return Err(rust_i18n::t!("cli_err_strategies").replace("{}", &token).to_string()),
-        }
+        let filename = format!("{}.bat", token);
+        let index = all
+            .iter()
+            .position(|name| {
+                name.eq_ignore_ascii_case(&token)
+                    || name.eq_ignore_ascii_case(&filename)
+                    || name
+                        .strip_suffix(".bat")
+                        .is_some_and(|stem| stem.eq_ignore_ascii_case(&token))
+            })
+            .ok_or_else(|| rust_i18n::t!("cli_err_strategies").replace("{}", &token).to_string())?;
+        indices.push(index);
     }
     indices.sort_unstable();
     indices.dedup();
@@ -648,12 +639,7 @@ fn parse_protocols(value: &str) -> Result<(bool, bool, bool, bool), String> {
 }
 
 fn run_ttl_autopick(args: &Cli) -> Result<(), String> {
-    if !paths::nfqws_installed() {
-        return Err(rust_i18n::t!("msg_err_nfqws_missing").to_string());
-    }
-    if !paths::strategies_installed() {
-        return Err(rust_i18n::t!("msg_err_strat_missing").to_string());
-    }
+    ensure_runtime_installed()?;
 
     let mut cfg = effective_config(args)?;
     let strategy = args
@@ -710,6 +696,16 @@ fn split_list(value: &str) -> Vec<String> {
         .collect()
 }
 
+fn ensure_runtime_installed() -> Result<(), String> {
+    if !paths::nfqws_installed() {
+        return Err(rust_i18n::t!("msg_err_nfqws_missing").to_string());
+    }
+    if !paths::strategies_installed() {
+        return Err(rust_i18n::t!("msg_err_strat_missing").to_string());
+    }
+    Ok(())
+}
+
 // ---------------------------------------------------------------------------
 // Service and Defender
 // ---------------------------------------------------------------------------
@@ -724,12 +720,7 @@ fn run_service(args: &Cli, action: ServiceAction) -> Result<(), String> {
             return Ok(());
         }
         ServiceAction::Install => {
-            if !paths::nfqws_installed() {
-                return Err(rust_i18n::t!("msg_err_nfqws_missing").to_string());
-            }
-            if !paths::strategies_installed() {
-                return Err(rust_i18n::t!("msg_err_strat_missing").to_string());
-            }
+            ensure_runtime_installed()?;
             let exe = std::env::current_exe().map_err(|e| e.to_string())?;
             let config_path = config_path(args);
             ensure_config(&config_path, args.run.config.is_some())?;

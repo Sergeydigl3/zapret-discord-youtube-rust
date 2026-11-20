@@ -50,30 +50,22 @@ pub fn load_config(file: &str) -> Result<RunConfig, String> {
 
     for line in content.lines() {
         let line = line.trim();
-        #[cfg(target_os = "linux")]
-        if let Some(val) = line.strip_prefix("interface=") {
-            cfg.interface = val.trim().to_string();
+        let Some((key, value)) = line.split_once('=') else {
             continue;
-        }
-        #[cfg(target_os = "linux")]
-        if line == "router=true" {
-            cfg.router = true;
-            continue;
-        }
-        if let Some(val) = line.strip_prefix("strategy=") {
-            cfg.strategy = val.trim().to_string();
-        } else if line == "gamefiltertcp=true" {
-            cfg.gamefilter_tcp = true;
-        } else if line == "gamefilterudp=true" {
-            cfg.gamefilter_udp = true;
-        } else if let Some(val) = line.strip_prefix("backend=") {
-            cfg.backend = val.trim().to_string();
-        } else if let Some(val) = line.strip_prefix("active_discord_fake=") {
-            cfg.active_discord_fake = val.trim().to_string();
-        } else if let Some(val) = line.strip_prefix("active_gamefilter_fake=") {
-            cfg.active_gamefilter_fake = val.trim().to_string();
-        } else if let Some(val) = line.strip_prefix("dpi_desync_ttl=") {
-            cfg.dpi_desync_ttl = val.trim().parse::<u8>().ok();
+        };
+        match key {
+            #[cfg(target_os = "linux")]
+            "interface" => cfg.interface = value.trim().to_string(),
+            #[cfg(target_os = "linux")]
+            "router" if value == "true" => cfg.router = true,
+            "strategy" => cfg.strategy = value.trim().to_string(),
+            "gamefiltertcp" if value == "true" => cfg.gamefilter_tcp = true,
+            "gamefilterudp" if value == "true" => cfg.gamefilter_udp = true,
+            "backend" => cfg.backend = value.trim().to_string(),
+            "active_discord_fake" => cfg.active_discord_fake = value.trim().to_string(),
+            "active_gamefilter_fake" => cfg.active_gamefilter_fake = value.trim().to_string(),
+            "dpi_desync_ttl" => cfg.dpi_desync_ttl = value.trim().parse::<u8>().ok(),
+            _ => {}
         }
     }
 
@@ -115,11 +107,9 @@ pub fn save_config(cfg: &RunConfig) -> Result<(), String> {
 /// always uses [`config_path`]. Keeping the body here means the two entry points
 /// cannot drift apart.
 pub fn save_config_to(path: &std::path::Path, cfg: &RunConfig) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
-        if !parent.as_os_str().is_empty() {
-            fs::create_dir_all(parent)
-                .map_err(|e| format!("Cannot create config directory '{}': {}", parent.display(), e))?;
-        }
+    if let Some(parent) = path.parent().filter(|parent| !parent.as_os_str().is_empty()) {
+        fs::create_dir_all(parent)
+            .map_err(|e| format!("Cannot create config directory '{}': {}", parent.display(), e))?;
     }
     let ttl = cfg.dpi_desync_ttl.map(|v| v.to_string()).unwrap_or_default();
     let mut content = String::new();
@@ -181,14 +171,14 @@ pub fn save_tui_state(
 
 pub fn ensure_default_config() -> Result<(), String> {
     let path = config_path();
-    if !path.exists() {
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent).map_err(|e| format!("Cannot create config directory: {}", e))?;
-        }
-        save_config(&RunConfig::default())?;
+    if path.exists() {
+        return validate_config();
     }
-    validate_config()?;
-    Ok(())
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("Cannot create config directory: {}", e))?;
+    }
+    save_config(&RunConfig::default())?;
+    validate_config()
 }
 
 fn validate_config() -> Result<(), String> {
@@ -203,10 +193,11 @@ fn validate_config() -> Result<(), String> {
 
     let mut missing = Vec::new();
     for default_line in default_config_lines() {
-        if let Some(key) = default_line.split_once('=').map(|(k, _)| k.trim()) {
-            if !existing_keys.contains(&key) {
-                missing.push(default_line);
-            }
+        let Some((key, _)) = default_line.split_once('=') else {
+            continue;
+        };
+        if !existing_keys.contains(&key.trim()) {
+            missing.push(default_line);
         }
     }
 

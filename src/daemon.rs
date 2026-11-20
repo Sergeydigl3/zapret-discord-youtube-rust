@@ -65,28 +65,25 @@ fn my_service_main(_arguments: Vec<std::ffi::OsString>) {
     let mut config_path = None;
     let mut cache_dir = None;
 
-    for i in 0..args.len() {
-        if args[i] == "--config" && i + 1 < args.len() {
-            config_path = Some(args[i + 1].clone());
-        } else if args[i] == "--cache-dir" && i + 1 < args.len() {
-            cache_dir = Some(args[i + 1].clone());
+    for pair in args.windows(2) {
+        match pair[0].as_str() {
+            "--config" => config_path = Some(&pair[1]),
+            "--cache-dir" => cache_dir = Some(&pair[1]),
+            _ => {}
         }
     }
 
-    let config_file = match config_path {
-        Some(c) => c,
-        None => {
-            report_stopped(&status_handle, 1);
-            return;
-        }
+    let Some(config_file) = config_path else {
+        report_stopped(&status_handle, 1);
+        return;
     };
 
-    if let Some(ref d) = cache_dir {
+    if let Some(d) = cache_dir {
         std::env::set_var("ZAPRET_CACHE_DIR", d);
     }
 
     // Load Configuration
-    let cfg = match zapret_wrapper::config::load_config(&config_file) {
+    let cfg = match zapret_wrapper::config::load_config(config_file) {
         Ok(c) => c,
         Err(_) => {
             report_stopped(&status_handle, 2);
@@ -126,11 +123,7 @@ fn report_stopped(status_handle: &ServiceStatusHandle, exit_code: u32) {
         service_type: ServiceType::OWN_PROCESS,
         current_state: ServiceState::Stopped,
         controls_accepted: ServiceControlAccept::empty(),
-        exit_code: if exit_code == 0 {
-            ServiceExitCode::Win32(0)
-        } else {
-            ServiceExitCode::Win32(exit_code)
-        },
+        exit_code: ServiceExitCode::Win32(exit_code),
         checkpoint: 0,
         wait_hint: Duration::default(),
         process_id: None,

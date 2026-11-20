@@ -163,18 +163,16 @@ impl Cli {
         }
         // Report an invalid combination (or an autotune option without
         // `--autotune`) without asking for a password first.
-        let action = self.action();
-        if action.is_err() {
+        let Ok(action) = self.action() else {
             return false;
-        }
+        };
         if self.has_settings() || self.run.no_tui || self.run.run {
             return true;
         }
         match action {
-            Ok(Some(action)) => action.needs_admin(),
+            Some(action) => action.needs_admin(),
             // No action means the interactive TUI, which needs root.
-            Ok(None) => true,
-            Err(_) => false,
+            None => true,
         }
     }
 }

@@ -38,21 +38,22 @@ pub fn domain_check_error() -> DomainCheckResult {
 }
 
 pub fn check_domain_alive(domain: &str) -> CheckStatus {
-    match try_tcp_connect_domain(domain, 443) {
-        Ok(mut stream) => {
-            let _ = stream.set_read_timeout(Some(Duration::from_secs(1)));
-            let mut buf = [0u8; 1];
-            match stream.read(&mut buf) {
-                Ok(_) => CheckStatus::Pass,
-                Err(ref e) if e.kind() == ErrorKind::WouldBlock || e.kind() == ErrorKind::TimedOut => CheckStatus::Pass,
-                Err(ref e) if e.kind() == ErrorKind::ConnectionReset => CheckStatus::Fail,
-                Err(_) => CheckStatus::Pass,
-            }
+    let mut stream = match try_tcp_connect_domain(domain, 443) {
+        Ok(stream) => stream,
+        Err(e) => {
+            return match e.kind() {
+                ErrorKind::ConnectionReset | ErrorKind::TimedOut => CheckStatus::Fail,
+                ErrorKind::AddrNotAvailable => CheckStatus::Error,
+                _ => CheckStatus::Skip,
+            };
         }
-        Err(ref e) if e.kind() == ErrorKind::ConnectionReset => CheckStatus::Fail,
-        Err(ref e) if e.kind() == ErrorKind::TimedOut => CheckStatus::Fail,
-        Err(ref e) if e.kind() == ErrorKind::AddrNotAvailable => CheckStatus::Error,
-        Err(_) => CheckStatus::Skip,
+    };
+
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(1)));
+    let mut buf = [0u8; 1];
+    match stream.read(&mut buf) {
+        Err(e) if e.kind() == ErrorKind::ConnectionReset => CheckStatus::Fail,
+        _ => CheckStatus::Pass,
     }
 }
 
@@ -69,62 +70,57 @@ pub fn check_domain(config: &AutotuneConfig, domain: &str) -> DomainCheckResult 
         return domain_check_error();
     }
     let alive = check_domain_alive(domain);
+    if alive != CheckStatus::Pass {
+        let skipped = alive == CheckStatus::Skip;
+        return DomainCheckResult {
+            domain: domain.to_string(),
+            alive,
+            http: CheckStatus::Skip,
+            tls12: CheckStatus::Skip,
+            tls13: CheckStatus::Skip,
+            quic: CheckStatus::Skip,
+            baseline_pass: skipped,
+            detail: if skipped {
+                "Domain unreachable (skipped)".to_string()
+            } else {
+                "Domain appears blocked (alive check failed)".to_string()
+            },
+        };
+    }
+
     let n = config.num_requests;
 
     // TLS 1.3 is the baseline: a browser needs it for these sites, so it also
     // decides which domains count as blocked before a strategy is tested.
-    let baseline_ok = alive == CheckStatus::Pass && test_tls13(domain, n);
-    let baseline_pass = if alive == CheckStatus::Pass {
-        baseline_ok
+    let baseline_pass = test_tls13(domain, n);
+    let http = if config.check_http {
+        status(test_http(domain, n))
     } else {
-        alive == CheckStatus::Skip
+        CheckStatus::Skip
+    };
+    let tls12 = if config.check_tls12 {
+        status(test_tls12(domain, n))
+    } else {
+        CheckStatus::Skip
+    };
+    let tls13 = if config.check_tls13 {
+        status(baseline_pass)
+    } else {
+        CheckStatus::Skip
+    };
+    let quic = if config.check_quic {
+        status(test_quic(domain, n))
+    } else {
+        CheckStatus::Skip
     };
 
-    let (http, tls12, tls13, quic) = if alive == CheckStatus::Pass {
-        (
-            if config.check_http {
-                status(test_http(domain, n))
-            } else {
-                CheckStatus::Skip
-            },
-            if config.check_tls12 {
-                status(test_tls12(domain, n))
-            } else {
-                CheckStatus::Skip
-            },
-            if config.check_tls13 {
-                status(baseline_ok)
-            } else {
-                CheckStatus::Skip
-            },
-            if config.check_quic {
-                status(test_quic(domain, n))
-            } else {
-                CheckStatus::Skip
-            },
-        )
-    } else {
-        (
-            CheckStatus::Skip,
-            CheckStatus::Skip,
-            CheckStatus::Skip,
-            CheckStatus::Skip,
-        )
-    };
-
-    let detail = if alive == CheckStatus::Pass {
-        format!(
-            "HTTP:{} TLS1.2:{} TLS1.3:{} QUIC:{}",
-            status_char(&http),
-            status_char(&tls12),
-            status_char(&tls13),
-            status_char(&quic)
-        )
-    } else if alive == CheckStatus::Skip {
-        "Domain unreachable (skipped)".to_string()
-    } else {
-        "Domain appears blocked (alive check failed)".to_string()
-    };
+    let detail = format!(
+        "HTTP:{} TLS1.2:{} TLS1.3:{} QUIC:{}",
+        status_char(&http),
+        status_char(&tls12),
+        status_char(&tls13),
+        status_char(&quic)
+    );
 
     DomainCheckResult {
         domain: domain.to_string(),

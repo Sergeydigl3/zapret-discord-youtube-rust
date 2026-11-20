@@ -21,38 +21,9 @@ pub fn get_strategies() -> Vec<String> {
     let repo = repo_dir();
     let mut strats = Vec::new();
 
-    // custom-strategies folder next to the executable
-    if let Ok(entries) = fs::read_dir(crate::paths::custom_strategies_dir()) {
-        for entry in entries.flatten() {
-            if let Ok(name) = entry.file_name().into_string() {
-                if name.ends_with(".bat") {
-                    strats.push(name);
-                }
-            }
-        }
-    }
-
-    // custom-strategies subfolder inside the repo
-    if let Ok(entries) = fs::read_dir(Path::new(&repo).join("custom-strategies")) {
-        for entry in entries.flatten() {
-            if let Ok(name) = entry.file_name().into_string() {
-                if name.ends_with(".bat") {
-                    strats.push(name);
-                }
-            }
-        }
-    }
-
-    // root of the repo
-    if let Ok(entries) = fs::read_dir(&repo) {
-        for entry in entries.flatten() {
-            if let Ok(name) = entry.file_name().into_string() {
-                if name.ends_with(".bat") && (name.starts_with("general") || name.starts_with("discord")) {
-                    strats.push(name);
-                }
-            }
-        }
-    }
+    strats.extend(strategy_names(&crate::paths::custom_strategies_dir()));
+    strats.extend(strategy_names(&repo.join("custom-strategies")));
+    strats.extend(strategy_names(&repo).filter(|name| name.starts_with("general") || name.starts_with("discord")));
 
     strats.sort();
     strats.dedup();
@@ -62,4 +33,13 @@ pub fn get_strategies() -> Vec<String> {
     }
 
     strats
+}
+
+fn strategy_names(dir: &Path) -> impl Iterator<Item = String> {
+    fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter(|name| name.ends_with(".bat"))
 }

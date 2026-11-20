@@ -39,18 +39,14 @@ pub fn run_tui(app: &mut AppState, reader: &EventReader) -> Result<(), io::Error
     drain_events(rx);
 
     loop {
-        if app.job.is_some() {
-            if let Some(job) = app.job.as_ref() {
-                terminal.draw(|f| job.render(f))?;
-            }
+        if let Some(job) = app.job.as_ref() {
+            terminal.draw(|f| job.render(f))?;
             if let Ok(Event::Key(key)) = rx.recv_timeout(TICK) {
                 if key.kind == KeyEventKind::Press && is_cancel(key.code) {
-                    if let Some(job) = app.job.as_ref() {
-                        job.request_cancel();
-                    }
+                    job.request_cancel();
                 }
             }
-            if app.job.as_ref().is_some_and(|j| j.is_finished()) {
+            if job.is_finished() {
                 finish_job(app);
             }
         } else {
