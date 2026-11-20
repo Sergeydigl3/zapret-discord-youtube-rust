@@ -98,48 +98,21 @@ fn run_inner(args: &Cli, force_headless: bool) {
     let mut use_backend: ChosenBackend = ();
     let mut is_interactive = !force_headless;
 
-    if let Some(config_file) = &args.run.config {
-        println!("{}{}", rust_i18n::t!("msg_load_cfg"), config_file);
-        match config::load_config(config_file) {
-            Ok(cfg) => {
-                #[cfg(target_os = "linux")]
-                {
-                    use_interface = cfg.interface;
-                }
-                use_strategy = Some(cfg.strategy).filter(|s| !s.is_empty());
-                use_gamefilter_tcp = cfg.gamefilter_tcp;
-                use_gamefilter_udp = cfg.gamefilter_udp;
-                use_ttl_from_config = Some(cfg.dpi_desync_ttl);
-                #[cfg(target_os = "linux")]
-                {
-                    use_backend = LinuxBackend::from_config(&cfg.backend);
-                    use_router_from_config = Some(cfg.router);
-                }
-                is_interactive = false;
-            }
-            Err(e) => {
-                println!("{}{}", rust_i18n::t!("err_load_cfg"), e);
-                exit(1);
-            }
+    if let Some(cfg) = load_startup_config(args, force_headless) {
+        #[cfg(target_os = "linux")]
+        {
+            use_interface = cfg.interface;
         }
-    } else if force_headless {
-        // `--no-tui` / `--run` without an explicit file uses the configuration
-        // the TUI saved last, so a script only has to pass what it changes.
-        if let Ok(cfg) = config::load_config(&paths::config_path().to_string_lossy()) {
-            #[cfg(target_os = "linux")]
-            {
-                use_interface = cfg.interface;
-            }
-            use_strategy = Some(cfg.strategy).filter(|s| !s.is_empty());
-            use_gamefilter_tcp = cfg.gamefilter_tcp;
-            use_gamefilter_udp = cfg.gamefilter_udp;
-            use_ttl_from_config = Some(cfg.dpi_desync_ttl);
-            #[cfg(target_os = "linux")]
-            {
-                use_backend = LinuxBackend::from_config(&cfg.backend);
-                use_router_from_config = Some(cfg.router);
-            }
+        use_strategy = Some(cfg.strategy).filter(|s| !s.is_empty());
+        use_gamefilter_tcp = cfg.gamefilter_tcp;
+        use_gamefilter_udp = cfg.gamefilter_udp;
+        use_ttl_from_config = Some(cfg.dpi_desync_ttl);
+        #[cfg(target_os = "linux")]
+        {
+            use_backend = LinuxBackend::from_config(&cfg.backend);
+            use_router_from_config = Some(cfg.router);
         }
+        is_interactive = false;
     }
 
     // In a headless run the command line wins over the file, which is what a
@@ -200,16 +173,12 @@ fn run_inner(args: &Cli, force_headless: bool) {
             }
         }
 
-        let strategy_file = match use_strategy {
-            Some(ref s) => s.clone(),
-            None => {
-                println!("{}", rust_i18n::t!("msg_no_strat"));
-                if is_interactive {
-                    continue;
-                } else {
-                    exit(1);
-                }
+        let Some(strategy_file) = use_strategy.as_deref() else {
+            println!("{}", rust_i18n::t!("msg_no_strat"));
+            if is_interactive {
+                continue;
             }
+            exit(1);
         };
 
         let nfqws_ok = paths::nfqws_installed();
@@ -225,9 +194,8 @@ fn run_inner(args: &Cli, force_headless: bool) {
             if is_interactive {
                 thread::sleep(Duration::from_secs(2));
                 continue;
-            } else {
-                exit(1);
             }
+            exit(1);
         }
 
         let backend = firewall_backend(use_backend);
@@ -255,7 +223,7 @@ fn run_inner(args: &Cli, force_headless: bool) {
             backend_info
         );
 
-        let req = zapret_wrapper::plan::RunRequest::new(&strategy_file, use_gamefilter_tcp, use_gamefilter_udp);
+        let req = zapret_wrapper::plan::RunRequest::new(strategy_file, use_gamefilter_tcp, use_gamefilter_udp);
         let req = match use_ttl_from_config {
             Some(ttl) => req.with_config_ttl(ttl),
             None => req,
@@ -284,6 +252,25 @@ fn run_inner(args: &Cli, force_headless: bool) {
             break;
         }
     }
+}
+
+fn load_startup_config(args: &Cli, force_headless: bool) -> Option<config::RunConfig> {
+    if let Some(config_file) = &args.run.config {
+        println!("{}{}", rust_i18n::t!("msg_load_cfg"), config_file);
+        let cfg = config::load_config(config_file).unwrap_or_else(|e| {
+            println!("{}{}", rust_i18n::t!("err_load_cfg"), e);
+            exit(1);
+        });
+        return Some(cfg);
+    }
+
+    if !force_headless {
+        return None;
+    }
+
+    // A headless run without an explicit file uses the last saved TUI config.
+    // Missing or unreadable default configuration keeps the command-line values.
+    config::load_config(&paths::config_path().to_string_lossy()).ok()
 }
 
 /// Stop waiting on `RUNNING` when the process is asked to terminate.

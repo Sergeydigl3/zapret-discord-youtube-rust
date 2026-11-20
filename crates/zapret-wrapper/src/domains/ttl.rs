@@ -28,19 +28,7 @@ pub fn ttl_domains_file_path() -> std::path::PathBuf {
 /// user can add/remove domains freely.
 pub fn ensure_ttl_file() -> Result<(), String> {
     let path = ttl_domains_file_path();
-    if path.exists() && !super::load_domain_file(&path).is_empty() {
-        return Ok(());
-    }
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)
-            .map_err(|e| format!("Cannot create directory '{}': {}", parent.display(), e))?;
-    }
-    let mut content = format!("# {}\n", rust_i18n::t!("domain_file_header_ttl"));
-    for d in TEST_DOMAINS {
-        content.push_str(d);
-        content.push('\n');
-    }
-    std::fs::write(&path, content).map_err(|e| format!("Cannot write '{}': {}", path.display(), e))
+    super::ensure_domain_file(&path, &rust_i18n::t!("domain_file_header_ttl"), TEST_DOMAINS)
 }
 
 /// Test domains come entirely from `ttl_domains.txt`; if the file is missing or
@@ -68,19 +56,15 @@ fn tls_ok(domain: &str) -> bool {
 /// be mistaken for it.
 fn wait_for_nfqws(timeout: Duration) -> bool {
     let deadline = std::time::Instant::now() + timeout;
-    let mut running = false;
     while std::time::Instant::now() < deadline {
         if zapret_core::daemon::is_running() {
-            running = true;
-            break;
+            // Let the daemon bind its socket before probing.
+            std::thread::sleep(Duration::from_millis(500));
+            return true;
         }
         std::thread::sleep(Duration::from_millis(200));
     }
-    if running {
-        // Let the daemon bind its socket before probing.
-        std::thread::sleep(Duration::from_millis(500));
-    }
-    running
+    false
 }
 
 /// One thing the sweep did, so the caller can draw it instead of holding the

@@ -22,7 +22,6 @@ mod archive;
 mod github;
 mod platform_matrix;
 
-use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -112,49 +111,54 @@ pub fn download_nfqws(targets: &InstallTargets, version: &str) -> Result<(), Str
 
     let expected_bin_path = tmp_dir.join(format!("zapret-{}", tag)).join("binaries").join(platform);
 
-    if expected_bin_path.exists() {
-        if env::consts::OS == "windows" {
-            // For Windows, we need winws.exe, WinDivert.dll, WinDivert64.sys, cygwin1.dll, etc.
-            // Copy everything in the platform folder.
-            for entry in fs::read_dir(&expected_bin_path)
-                .map_err(|e| format!("{}{}", rust_i18n::t!("err_read_bin"), e))?
-                .flatten()
-            {
-                let file_name = entry.file_name();
-                fs::copy(entry.path(), bin_dir.join(&file_name))
-                    .map_err(|e| format!("{}{:?}: {}", rust_i18n::t!("err_copy_file"), file_name, e))?;
-            }
-            println!("{}", rust_i18n::t!("msg_inst_win_ok"));
-        } else {
-            let bin_name = "nfqws";
-            let bin_file = expected_bin_path.join(bin_name);
-            if bin_file.exists() {
-                let dest = bin_dir.join(bin_name);
-                let _ = fs::remove_file(&dest);
-                fs::copy(&bin_file, &dest).map_err(|e| format!("{}{}", rust_i18n::t!("err_copy_bin"), e))?;
-                #[cfg(unix)]
-                {
-                    use std::os::unix::fs::PermissionsExt;
-                    if let Ok(mut perms) = fs::metadata(bin_dir.join(bin_name)).map(|m| m.permissions()) {
-                        perms.set_mode(0o755);
-                        let _ = fs::set_permissions(bin_dir.join(bin_name), perms);
-                    }
-                }
-                println!("{}{}", rust_i18n::t!("msg_inst_nux_ok"), bin_name);
-
-                // Set CAP_NET_ADMIN so nfqws can use nfqueue without full root
-                if try_set_cap(&bin_dir.join(bin_name)) == Some(true) {
-                    println!("{}", rust_i18n::t!("msg_setcap_ok"));
-                }
-            } else {
-                return Err(format!("Could not find {} in {:?}", bin_name, expected_bin_path));
-            }
-        }
-    } else {
-        return Err(format!("Could not find binaries path {:?}", expected_bin_path));
-    }
+    install_runtime(&expected_bin_path, bin_dir)?;
 
     let _ = fs::remove_dir_all(tmp_dir);
+    Ok(())
+}
+
+fn install_runtime(source_dir: &Path, bin_dir: &Path) -> Result<(), String> {
+    if !source_dir.exists() {
+        return Err(format!("Could not find binaries path {:?}", source_dir));
+    }
+
+    if cfg!(target_os = "windows") {
+        // Windows needs winws.exe and every supporting DLL and driver.
+        for entry in fs::read_dir(source_dir)
+            .map_err(|e| format!("{}{}", rust_i18n::t!("err_read_bin"), e))?
+            .flatten()
+        {
+            let file_name = entry.file_name();
+            fs::copy(entry.path(), bin_dir.join(&file_name))
+                .map_err(|e| format!("{}{:?}: {}", rust_i18n::t!("err_copy_file"), file_name, e))?;
+        }
+        println!("{}", rust_i18n::t!("msg_inst_win_ok"));
+        return Ok(());
+    }
+
+    let bin_name = "nfqws";
+    let bin_file = source_dir.join(bin_name);
+    if !bin_file.exists() {
+        return Err(format!("Could not find {} in {:?}", bin_name, source_dir));
+    }
+
+    let dest = bin_dir.join(bin_name);
+    let _ = fs::remove_file(&dest);
+    fs::copy(&bin_file, &dest).map_err(|e| format!("{}{}", rust_i18n::t!("err_copy_bin"), e))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if let Ok(mut perms) = fs::metadata(&dest).map(|m| m.permissions()) {
+            perms.set_mode(0o755);
+            let _ = fs::set_permissions(&dest, perms);
+        }
+    }
+    println!("{}{}", rust_i18n::t!("msg_inst_nux_ok"), bin_name);
+
+    // Set CAP_NET_ADMIN so nfqws can use nfqueue without full root.
+    if try_set_cap(&dest) == Some(true) {
+        println!("{}", rust_i18n::t!("msg_setcap_ok"));
+    }
     Ok(())
 }
 
@@ -165,18 +169,16 @@ pub fn download_strategies(targets: &InstallTargets, version: &str) -> Result<()
 
     let target_dir = &targets.strategies_dir;
 
-    let url = if version == "latest" {
-        STRAT_REPO_ZIP.to_string()
-    } else if version == "recommended" {
-        format!(
-            "https://github.com/Flowseal/zapret-discord-youtube/archive/{}.zip",
-            STRAT_REC_VER
-        )
-    } else {
-        format!(
-            "https://github.com/Flowseal/zapret-discord-youtube/archive/{}.zip",
-            version
-        )
+    let url = match version {
+        "latest" => STRAT_REPO_ZIP.to_string(),
+        version => {
+            let revision = if version == "recommended" {
+                STRAT_REC_VER
+            } else {
+                version
+            };
+            format!("https://github.com/Flowseal/zapret-discord-youtube/archive/{revision}.zip")
+        }
     };
 
     println!("{}", rust_i18n::t!("msg_dl_strat"));
@@ -203,15 +205,11 @@ pub fn install_dependencies(targets: &InstallTargets, nfqws_ver: &str, strat_ver
     println!("=======================================================");
 
     let mut errors = Vec::new();
-    if nfqws_ver != "skip" {
-        if let Err(e) = download_nfqws(targets, nfqws_ver) {
-            errors.push(format!("nfqws error: {}", e));
-        }
+    if let Err(e) = download_nfqws(targets, nfqws_ver) {
+        errors.push(format!("nfqws error: {}", e));
     }
-    if strat_ver != "skip" {
-        if let Err(e) = download_strategies(targets, strat_ver) {
-            errors.push(format!("strategies error: {}", e));
-        }
+    if let Err(e) = download_strategies(targets, strat_ver) {
+        errors.push(format!("strategies error: {}", e));
     }
 
     if errors.is_empty() {

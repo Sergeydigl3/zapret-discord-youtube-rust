@@ -96,23 +96,22 @@ fn is_lists_subdir(dir: &Path) -> bool {
 
 /// Collect every list file the editor may open.
 pub fn get_lists_files() -> Vec<String> {
+    let dir = get_ipset_dir();
+    let Ok(entries) = fs::read_dir(&dir) else {
+        return Vec::new();
+    };
+    let txt_only = !is_lists_subdir(&dir);
     let mut files = Vec::new();
 
-    let dir = get_ipset_dir();
-    if dir.exists() && dir.is_dir() {
-        let txt_only = !is_lists_subdir(&dir);
-        if let Ok(entries) = fs::read_dir(&dir) {
-            for entry in entries.flatten() {
-                let path = entry.path();
-                if !path.is_file() {
-                    continue;
-                }
-                if txt_only && path.extension().is_none_or(|e| e != "txt") {
-                    continue;
-                }
-                files.push(path.to_string_lossy().into_owned());
-            }
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
         }
+        if txt_only && path.extension().is_none_or(|e| e != "txt") {
+            continue;
+        }
+        files.push(path.to_string_lossy().into_owned());
     }
 
     files.sort();

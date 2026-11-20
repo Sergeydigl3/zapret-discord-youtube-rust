@@ -11,16 +11,13 @@ pub const REPO_DIR_NAME: &str = "zapret-discord-youtube-linux";
 /// the current directory.
 pub fn cache_dir() -> PathBuf {
     if let Ok(val) = env::var("ZAPRET_CACHE_DIR") {
-        PathBuf::from(val)
-    } else if let Ok(exe_path) = env::current_exe() {
-        if let Some(parent) = exe_path.parent() {
-            parent.to_path_buf()
-        } else {
-            PathBuf::from(".")
-        }
-    } else {
-        PathBuf::from(".")
+        return PathBuf::from(val);
     }
+
+    env::current_exe()
+        .ok()
+        .and_then(|path| path.parent().map(Path::to_path_buf))
+        .unwrap_or_else(|| PathBuf::from("."))
 }
 
 /// Directory holding the downloaded strategy `.bat` files and the lists.
@@ -135,28 +132,17 @@ pub fn strategies_installed() -> bool {
     if !repo_dir.exists() {
         return false;
     }
-    let mut has_bat = false;
-    if let Ok(entries) = std::fs::read_dir(&repo_dir) {
-        for entry in entries.flatten() {
-            if let Ok(name) = entry.file_name().into_string() {
-                if name.ends_with(".bat") {
-                    has_bat = true;
-                    break;
-                }
-            }
+    for dir in [&repo_dir, &repo_dir.join("custom-strategies")] {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            continue;
+        };
+        if entries
+            .flatten()
+            .filter_map(|entry| entry.file_name().into_string().ok())
+            .any(|name| name.ends_with(".bat"))
+        {
+            return true;
         }
     }
-    if !has_bat {
-        if let Ok(entries) = std::fs::read_dir(repo_dir.join("custom-strategies")) {
-            for entry in entries.flatten() {
-                if let Ok(name) = entry.file_name().into_string() {
-                    if name.ends_with(".bat") {
-                        has_bat = true;
-                        break;
-                    }
-                }
-            }
-        }
-    }
-    has_bat
+    false
 }

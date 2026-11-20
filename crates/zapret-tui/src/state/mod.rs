@@ -381,19 +381,14 @@ impl AppState {
 
     pub fn check_dependencies(&mut self) -> bool {
         self.refresh_dep_status();
-        if !self.nfqws_installed || !self.strategies_installed {
-            let msg = if !self.nfqws_installed && !self.strategies_installed {
-                rust_i18n::t!("msg_err_both_missing").into_owned()
-            } else if !self.nfqws_installed {
-                rust_i18n::t!("msg_err_nfqws_missing").into_owned()
-            } else {
-                rust_i18n::t!("msg_err_strat_missing").into_owned()
-            };
-            self.show_error(msg);
-            false
-        } else {
-            true
-        }
+        let msg = match (self.nfqws_installed, self.strategies_installed) {
+            (true, true) => return true,
+            (false, false) => rust_i18n::t!("msg_err_both_missing").into_owned(),
+            (false, true) => rust_i18n::t!("msg_err_nfqws_missing").into_owned(),
+            (true, false) => rust_i18n::t!("msg_err_strat_missing").into_owned(),
+        };
+        self.show_error(msg);
+        false
     }
 
     /// The interface the rules should be bound to.
