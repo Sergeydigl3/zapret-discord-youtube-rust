@@ -4,6 +4,10 @@ use std::env;
 use std::path::PathBuf;
 use std::process::Command;
 
+/// Set on the process we spawn for UAC/Windows Terminal elevation. It travels
+/// to the child so it can tell that it is already the result of a relaunch.
+const RELAUNCH_ENV: &str = "ZAPRET_ADMIN_RELAUNCH";
+
 /// Ensures that the current process is running with elevated (Administrator) privileges.
 /// If not, it requests UAC elevation and exits the current process.
 ///
@@ -18,8 +22,23 @@ pub fn ensure_admin() {
         return;
     }
 
+    if env::var_os(RELAUNCH_ENV).is_some() {
+        // This is the child we just spawned. Never start another copy: without
+        // this guard a missing Windows Terminal (or a hidden WT_SESSION) turns
+        // the elevation hop into an endless relaunch loop.
+        if elevated {
+            return;
+        }
+        eprintln!("Failed to elevate privileges. Please run as Administrator.");
+        std::process::exit(1);
+    }
+
     let exe_path = env::current_exe().unwrap();
     let cwd = env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+
+    // Mark any process launched below as our replacement, so it stops here
+    // instead of trying to elevate again.
+    env::set_var(RELAUNCH_ENV, "1");
 
     if wt_available() {
         let verb = if elevated { "" } else { " -Verb RunAs" };
@@ -41,8 +60,14 @@ pub fn ensure_admin() {
         std::process::exit(1);
     }
 
-    // Not elevated and Windows Terminal is unavailable: relaunch with UAC in
-    // the plain console as a fallback.
+    if elevated {
+        // Already admin with no Windows Terminal available: run in the current
+        // console. Relaunching here would spawn the same process forever.
+        return;
+    }
+
+    // Not elevated and Windows Terminal is unavailable: relaunch once with UAC
+    // in the plain console as a fallback.
     let ps = format!("Start-Process -FilePath \"{}\" -Verb RunAs", exe_path.display());
     if run_powershell(&ps) {
         std::process::exit(0);
