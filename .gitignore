@@ -8,6 +8,7 @@
 # Editor/IDE
 .idea/
 .vscode/
+.vs/
 *.swp
 *.swo
 *~
