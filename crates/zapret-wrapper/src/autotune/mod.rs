@@ -22,6 +22,7 @@
 //! Domain *list files* are the one thing that does not live here - they are
 //! shared with the TTL sweep, so they are in [`crate::domains`].
 
+mod alt_svc;
 pub mod cancel;
 mod checks_domain;
 mod dns;

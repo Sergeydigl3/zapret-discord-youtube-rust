@@ -11,6 +11,7 @@
 //! and not the other. Each version gets its own client configuration with only
 //! that protocol version enabled.
 
+use std::error::Error;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
@@ -22,8 +23,10 @@ use ureq::rustls::{
     SupportedProtocolVersion,
 };
 
+use super::alt_svc::{advertised_quic_endpoints, QuicEndpoint};
 use super::dns::resolve_domain;
 use super::quic;
+use super::types::CheckStatus;
 
 const TIMEOUT: Duration = Duration::from_secs(4);
 
@@ -96,55 +99,132 @@ fn plain_agent() -> ureq::Agent {
         .build()
 }
 
-/// Ask one URL `num_requests` times.
-///
-/// Any HTTP response counts as success: the probe is testing whether the
-/// request gets through the DPI, not whether the page exists. Only a transport
-/// error (DNS, connect, TLS) means the site is blocked.
-fn get_ok(agent: &ureq::Agent, url: &str, num_requests: usize) -> bool {
-    if num_requests == 0 || super::cancel::is_cancelled() {
-        return false;
+/// HTTPS response metadata is also used to discover HTTP/3 endpoints. `None`
+/// means no response was received; an empty list means no usable h3 advertisement.
+pub(super) struct HttpProbe {
+    pub status: CheckStatus,
+    pub quic_endpoints: Option<Vec<QuicEndpoint>>,
+    pub quic_advertised: bool,
+}
+
+impl HttpProbe {
+    pub fn failed(status: CheckStatus) -> Self {
+        Self {
+            status,
+            quic_endpoints: None,
+            quic_advertised: false,
+        }
     }
+}
+
+/// Keep typed TLS alerts instead of matching error messages. In particular,
+/// handshake_failure can mean incompatible ciphers, so it is not evidence that
+/// the TLS version itself is unsupported. io::Error wraps the rustls error in
+/// get_ref(); its source() can skip that wrapped error.
+fn transport_status(error: &(dyn Error + 'static)) -> CheckStatus {
+    let mut current = Some(error);
+    while let Some(error) = current {
+        if matches!(
+            error.downcast_ref::<TlsError>(),
+            Some(TlsError::AlertReceived(ureq::rustls::AlertDescription::ProtocolVersion))
+        ) {
+            return CheckStatus::Unsupported;
+        }
+        current = if let Some(error) = error.downcast_ref::<std::io::Error>() {
+            error.get_ref().map(|inner| inner as &(dyn Error + 'static))
+        } else {
+            error.source()
+        };
+    }
+    CheckStatus::Unknown
+}
+
+/// Any HTTP status confirms a response, including redirects and errors. A
+/// transport failure alone cannot distinguish filtering from server failure.
+fn request(agent: &ureq::Agent, domain: &str, https: bool, num_requests: usize) -> HttpProbe {
+    let mut result = HttpProbe::failed(CheckStatus::Error);
+    let scheme = if https { "https" } else { "http" };
+    let url = format!("{scheme}://{domain}/");
     for _ in 0..num_requests {
         if super::cancel::is_cancelled() {
-            return false;
+            result.status = CheckStatus::Error;
+            return result;
         }
-        match agent.get(url).call() {
-            Ok(_) => {}
-            Err(ureq::Error::Status(_, _)) => {}
-            Err(_) => return false,
+        let response = match agent.get(&url).call() {
+            Ok(response) | Err(ureq::Error::Status(_, response)) => response,
+            Err(error) => {
+                result.status = transport_status(&error);
+                // A previous successful connection already proved this version
+                // works on at least one endpoint; a later rejection is a failure
+                // of this run, not grounds for excluding the protocol.
+                if result.status == CheckStatus::Unsupported && result.quic_endpoints.is_some() {
+                    result.status = CheckStatus::Fail;
+                }
+                return result;
+            }
+        };
+        result.status = CheckStatus::Pass;
+        if https {
+            let endpoints = advertised_quic_endpoints(domain, &response.all("alt-svc"));
+            result.quic_advertised |= !endpoints.is_empty();
+            // Use the latest response: do not resurrect an endpoint withdrawn
+            // by a subsequent clear or ma=0 advertisement.
+            result.quic_endpoints = Some(endpoints);
         }
     }
-    true
+    result
 }
 
-pub fn test_http(domain: &str, num_requests: usize) -> bool {
-    get_ok(&plain_agent(), &format!("http://{domain}/"), num_requests)
+pub fn test_http(domain: &str, num_requests: usize) -> CheckStatus {
+    request(&plain_agent(), domain, false, num_requests).status
 }
 
-pub fn test_tls12(domain: &str, num_requests: usize) -> bool {
-    get_ok(
-        &agent_with(&[&version::TLS12]),
-        &format!("https://{domain}/"),
-        num_requests,
-    )
+pub(super) fn probe_tls12(domain: &str, num_requests: usize) -> HttpProbe {
+    request(&agent_with(&[&version::TLS12]), domain, true, num_requests)
 }
 
-pub fn test_tls13(domain: &str, num_requests: usize) -> bool {
-    get_ok(
-        &agent_with(&[&version::TLS13]),
-        &format!("https://{domain}/"),
-        num_requests,
-    )
+pub(super) fn probe_tls13(domain: &str, num_requests: usize) -> HttpProbe {
+    request(&agent_with(&[&version::TLS13]), domain, true, num_requests)
 }
 
-pub fn test_quic(domain: &str, num_requests: usize) -> bool {
-    let ips = resolve_domain(domain);
-    if ips.is_empty() {
-        return false;
+pub(crate) fn test_tls13(domain: &str, num_requests: usize) -> bool {
+    probe_tls13(domain, num_requests).status == CheckStatus::Pass
+}
+
+/// Discovery still works when neither TLS version is selected for scoring.
+pub(super) fn discover_quic(domain: &str) -> HttpProbe {
+    request(&agent_with(&[&version::TLS13, &version::TLS12]), domain, true, 1)
+}
+
+pub(super) fn test_quic(domain: &str, endpoints: &[QuicEndpoint], num_requests: usize) -> CheckStatus {
+    if num_requests == 0 || super::cancel::is_cancelled() {
+        return CheckStatus::Error;
     }
-    ips.iter().take(2).any(|&ip| {
-        let addr = SocketAddr::new(ip, 443);
-        quic::probe_quic(addr, domain, num_requests.max(1), Duration::from_secs(2))
-    })
+    if endpoints.is_empty() {
+        return CheckStatus::NotAdvertised;
+    }
+    let mut unanswered = false;
+    for endpoint in endpoints {
+        let ips = resolve_domain(&endpoint.host);
+        for ip in ips {
+            if super::cancel::is_cancelled() {
+                return CheckStatus::Error;
+            }
+            let addr = SocketAddr::new(ip, endpoint.port);
+            // The alternative address changes the destination, not the origin
+            // hostname carried in TLS SNI.
+            match quic::probe_quic(addr, domain, num_requests, Duration::from_secs(2)) {
+                quic::ProbeOutcome::Reply => return CheckStatus::Pass,
+                quic::ProbeOutcome::NoReply => unanswered = true,
+                quic::ProbeOutcome::Error => {}
+            }
+        }
+    }
+    if super::cancel::is_cancelled() {
+        CheckStatus::Error
+    } else if unanswered {
+        CheckStatus::Fail
+    } else {
+        CheckStatus::Unknown
+    }
 }

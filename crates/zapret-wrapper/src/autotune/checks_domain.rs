@@ -2,8 +2,8 @@ use std::io::{self, ErrorKind, Read};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::time::Duration;
 
-use super::probe::{test_http, test_quic, test_tls12, test_tls13};
-use super::types::{status_char, AutotuneConfig, CheckStatus, DomainCheckResult};
+use super::probe::{discover_quic, probe_tls12, probe_tls13, test_http, test_quic, HttpProbe};
+use super::types::{status_char, AutotuneConfig, CheckStatus, DomainCheckResult, DomainProtocolCheck};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(4);
 
@@ -57,78 +57,111 @@ pub fn check_domain_alive(domain: &str) -> CheckStatus {
     }
 }
 
-fn status(ok: bool) -> CheckStatus {
-    if ok {
-        CheckStatus::Pass
-    } else {
-        CheckStatus::Fail
+/// Measure protocols before and during each strategy. QUIC endpoints come from
+/// HTTPS response headers, including when TLS is not selected for scoring.
+/// TCP reachability remains a separate diagnostic and never gates these probes.
+pub(crate) fn check_protocols(config: &AutotuneConfig, domain: &str) -> DomainProtocolCheck {
+    std::thread::scope(|scope| {
+        let http = config
+            .check_http
+            .then(|| scope.spawn(|| test_http(domain, config.num_requests)));
+        let spawn_tls = |enabled: bool, probe: fn(&str, usize) -> HttpProbe| {
+            enabled.then(|| {
+                scope.spawn(move || {
+                    if super::cancel::is_cancelled() {
+                        return HttpProbe::failed(CheckStatus::Error);
+                    }
+                    probe(domain, config.num_requests)
+                })
+            })
+        };
+        let tls12 = spawn_tls(config.check_tls12, probe_tls12);
+        let tls13 = spawn_tls(config.check_tls13, probe_tls13);
+        let join_tls = |handle: Option<std::thread::ScopedJoinHandle<'_, HttpProbe>>| {
+            handle.map_or_else(
+                || HttpProbe::failed(CheckStatus::Skip),
+                |handle| handle.join().unwrap_or_else(|_| HttpProbe::failed(CheckStatus::Error)),
+            )
+        };
+        let tls12 = join_tls(tls12);
+        let tls13 = join_tls(tls13);
+        let quic = if config.check_quic {
+            check_advertised_quic(config, domain, &tls12, &tls13)
+        } else {
+            CheckStatus::Skip
+        };
+        DomainProtocolCheck {
+            domain: domain.to_string(),
+            http: http.map_or(CheckStatus::Skip, |handle| handle.join().unwrap_or(CheckStatus::Error)),
+            tls12: tls12.status,
+            tls13: tls13.status,
+            quic,
+        }
+    })
+}
+
+fn check_advertised_quic(config: &AutotuneConfig, domain: &str, tls12: &HttpProbe, tls13: &HttpProbe) -> CheckStatus {
+    if super::cancel::is_cancelled() || config.num_requests == 0 {
+        return CheckStatus::Error;
     }
+    let discovery = (tls12.quic_endpoints.is_none() && tls13.quic_endpoints.is_none()).then(|| discover_quic(domain));
+    let advertisements: Vec<_> = [Some(tls12), Some(tls13), discovery.as_ref()]
+        .into_iter()
+        .flatten()
+        .filter_map(|probe| probe.quic_endpoints.as_ref())
+        .collect();
+    if advertisements.is_empty() {
+        return if super::cancel::is_cancelled() {
+            CheckStatus::Error
+        } else {
+            CheckStatus::Unknown
+        };
+    }
+    let mut endpoints = Vec::new();
+    for endpoint in advertisements.into_iter().flatten() {
+        if !endpoints.contains(endpoint) {
+            endpoints.push(endpoint.clone());
+        }
+    }
+    if endpoints.is_empty()
+        && [Some(tls12), Some(tls13), discovery.as_ref()]
+            .into_iter()
+            .flatten()
+            .any(|probe| probe.quic_advertised)
+    {
+        return CheckStatus::Unknown;
+    }
+    test_quic(domain, &endpoints, config.num_requests)
 }
 
 pub fn check_domain(config: &AutotuneConfig, domain: &str) -> DomainCheckResult {
-    if super::cancel::is_cancelled() {
-        return domain_check_error();
-    }
-    let alive = check_domain_alive(domain);
-    if alive != CheckStatus::Pass {
-        let skipped = alive == CheckStatus::Skip;
-        return DomainCheckResult {
-            domain: domain.to_string(),
-            alive,
-            http: CheckStatus::Skip,
-            tls12: CheckStatus::Skip,
-            tls13: CheckStatus::Skip,
-            quic: CheckStatus::Skip,
-            baseline_pass: skipped,
-            detail: if skipped {
-                "Domain unreachable (skipped)".to_string()
-            } else {
-                "Domain appears blocked (alive check failed)".to_string()
-            },
-        };
-    }
-
-    let n = config.num_requests;
-
-    // TLS 1.3 is the baseline: a browser needs it for these sites, so it also
-    // decides which domains count as blocked before a strategy is tested.
-    let baseline_pass = test_tls13(domain, n);
-    let http = if config.check_http {
-        status(test_http(domain, n))
-    } else {
-        CheckStatus::Skip
-    };
-    let tls12 = if config.check_tls12 {
-        status(test_tls12(domain, n))
-    } else {
-        CheckStatus::Skip
-    };
-    let tls13 = if config.check_tls13 {
-        status(baseline_pass)
-    } else {
-        CheckStatus::Skip
-    };
-    let quic = if config.check_quic {
-        status(test_quic(domain, n))
-    } else {
-        CheckStatus::Skip
-    };
+    let (alive, protocols) = std::thread::scope(|scope| {
+        let alive = scope.spawn(|| {
+            if super::cancel::is_cancelled() {
+                return CheckStatus::Error;
+            }
+            check_domain_alive(domain)
+        });
+        let protocols = check_protocols(config, domain);
+        (alive.join().unwrap_or(CheckStatus::Error), protocols)
+    });
+    let baseline_pass = protocols.passes();
 
     let detail = format!(
         "HTTP:{} TLS1.2:{} TLS1.3:{} QUIC:{}",
-        status_char(&http),
-        status_char(&tls12),
-        status_char(&tls13),
-        status_char(&quic)
+        status_char(&protocols.http),
+        status_char(&protocols.tls12),
+        status_char(&protocols.tls13),
+        status_char(&protocols.quic)
     );
 
     DomainCheckResult {
         domain: domain.to_string(),
         alive,
-        http,
-        tls12,
-        tls13,
-        quic,
+        http: protocols.http,
+        tls12: protocols.tls12,
+        tls13: protocols.tls13,
+        quic: protocols.quic,
         baseline_pass,
         detail,
     }

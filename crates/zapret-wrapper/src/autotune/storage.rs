@@ -36,6 +36,7 @@ pub fn save_results_file(results: &AutotuneResults) -> Result<String, String> {
             pr.preset_name
         );
         for dc in &pr.domain_checks {
+            let baseline = CheckStatus::aggregate([&dc.http, &dc.tls12, &dc.tls13, &dc.quic]);
             let _ = writeln!(
                 file,
                 "  {}: alive={} HTTP:{} TLS1.2:{} TLS1.3:{} QUIC:{} baseline={}",
@@ -45,11 +46,7 @@ pub fn save_results_file(results: &AutotuneResults) -> Result<String, String> {
                 status_str_file(&dc.tls12),
                 status_str_file(&dc.tls13),
                 status_str_file(&dc.quic),
-                status_str_file(if dc.baseline_pass {
-                    &CheckStatus::Pass
-                } else {
-                    &CheckStatus::Fail
-                }),
+                status_str_file(&baseline),
             );
         }
         let _ = writeln!(file);
@@ -80,10 +77,10 @@ pub fn save_results_file(results: &AutotuneResults) -> Result<String, String> {
                         file,
                         "      {} HTTP:{} T12:{} T13:{} Q:{}",
                         dc.domain,
-                        if dc.http { "✅" } else { "❌" },
-                        if dc.tls12 { "✅" } else { "❌" },
-                        if dc.tls13 { "✅" } else { "❌" },
-                        if dc.quic { "✅" } else { "❌" },
+                        status_str_file(&dc.http),
+                        status_str_file(&dc.tls12),
+                        status_str_file(&dc.tls13),
+                        status_str_file(&dc.quic),
                     );
                 }
             }
