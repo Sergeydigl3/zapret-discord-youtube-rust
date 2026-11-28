@@ -27,6 +27,16 @@ pub fn run(args: &Cli) -> Result<(), String> {
     }
 }
 
+/// Resolve the `--generation` selector into a concrete generation.
+fn cli_generation(args: &Cli) -> Result<paths::ZapretGen, String> {
+    match args.downloads.generation.as_str() {
+        "v1" => Ok(paths::ZapretGen::V1),
+        "v2" => Ok(paths::ZapretGen::V2),
+        // `auto` follows the same rule the rest of the program uses.
+        _ => Ok(paths::auto_generation()),
+    }
+}
+
 fn execute(args: &Cli, action: Action) -> Result<(), String> {
     match action {
         Action::Run => {
@@ -39,21 +49,35 @@ fn execute(args: &Cli, action: Action) -> Result<(), String> {
             Ok(())
         }
         Action::DownloadZapret(version) => {
+            let gen = cli_generation(args)?;
             let version = zapret_version(&version);
-            zapret_fetch::install_dependencies(&zapret_wrapper::install_targets(), &version, "skip")?;
+            zapret_fetch::install_dependencies(
+                &zapret_wrapper::install_targets(),
+                zapret_wrapper::fetch_generation(gen),
+                &version,
+                "skip",
+            )?;
             println!("{}", rust_i18n::t!("msg_dl_zapret_ok"));
             Ok(())
         }
         Action::DownloadStrategies(version) => {
+            let gen = cli_generation(args)?;
             let version = strategies_version(&version);
-            zapret_fetch::install_dependencies(&zapret_wrapper::install_targets(), "skip", &version)?;
+            zapret_fetch::install_dependencies(
+                &zapret_wrapper::install_targets(),
+                zapret_wrapper::fetch_generation(gen),
+                "skip",
+                &version,
+            )?;
             println!("{}", rust_i18n::t!("msg_dl_strat_ok"));
             Ok(())
         }
         Action::DownloadDefaults => {
+            let gen = cli_generation(args)?;
             zapret_fetch::install_dependencies(
                 &zapret_wrapper::install_targets(),
-                zapret_fetch::ZAPRET_REC_VER,
+                zapret_wrapper::fetch_generation(gen),
+                "recommended",
                 "recommended",
             )?;
             println!("{}", rust_i18n::t!("msg_dl_all_ok"));
@@ -99,13 +123,18 @@ fn execute(args: &Cli, action: Action) -> Result<(), String> {
             Ok(())
         }
         Action::ListTagsZapret => {
-            for tag in zapret_fetch::fetch_repo_tags(zapret_fetch::ZAPRET_REPO)? {
+            let gen = cli_generation(args)?;
+            let repo = match gen {
+                paths::ZapretGen::V1 => zapret_fetch::ZAPRET_REPO,
+                paths::ZapretGen::V2 => zapret_fetch::ZAPRET2_REPO,
+            };
+            for tag in zapret_fetch::fetch_repo_tags(repo)? {
                 println!("{}", tag);
             }
             Ok(())
         }
         Action::ListTagsStrategies => {
-            for tag in zapret_fetch::fetch_repo_tags("Flowseal/zapret-discord-youtube")? {
+            for tag in zapret_fetch::fetch_repo_tags(zapret_fetch::STRAT_REPO)? {
                 println!("{}", tag);
             }
             Ok(())

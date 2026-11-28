@@ -384,12 +384,14 @@ fn help_key(app: &AppState) -> &'static str {
             DownloadDepsMenuState::Back => "help_back",
         },
         ActiveScreen::DownloadZapretSubmenu => match app.download_zapret_menu {
+            DownloadSubmenuState::Generation => "help_dl_gen",
             DownloadSubmenuState::Version => "help_dl_ver",
             DownloadSubmenuState::SelectTag => "help_dl_tag",
             DownloadSubmenuState::Start => "help_dl_start",
             DownloadSubmenuState::Back => "help_back",
         },
         ActiveScreen::DownloadStrategiesSubmenu => match app.download_strategies_menu {
+            DownloadSubmenuState::Generation => "help_dl_gen",
             DownloadSubmenuState::Version => "help_dl_ver",
             DownloadSubmenuState::SelectTag => "help_dl_tag",
             DownloadSubmenuState::Start => "help_dl_start",

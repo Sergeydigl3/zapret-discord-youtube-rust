@@ -520,3 +520,11 @@ ttl_screen_title: "🎯 TTL autopick"
 help_ttl: "💡 Submenu: turn the custom TTL off, set a minimum, or sweep for the best one."
 help_ttl_value: "💡 ←/→ change the lower TTL bound (3-20)."
 help_ttl_autopick: "💡 Action: sweep TTL 3-20 and use the first one that unblocks the test domains."
+
+# Dual-generation support (v1 winws/nfqws and v2 winws2/nfqws2)
+menu_subdl_gen: "Generation"
+help_dl_gen: "Pick which runtime generation to download: v1 (winws/nfqws) or v2 (winws2/nfqws2)."
+err_gen_bin_missing_v1: "Error: the v1 runtime (winws.exe/nfqws) is not installed. Download it from the Downloader first."
+err_gen_bin_missing_v2: "Error: the v2 runtime (winws2.exe/nfqws2) is not installed. Download it from the Downloader first."
+err_lua_missing: "Error: the v2 lua runtime is missing. Install the v2 strategies, which ship the lua/ folder."
+cli_opt_dl_gen: "Runtime generation to download/list: v1 (winws/nfqws), v2 (winws2/nfqws2), or auto (default)"

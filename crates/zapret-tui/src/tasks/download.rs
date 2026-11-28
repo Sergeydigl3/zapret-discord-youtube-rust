@@ -13,11 +13,12 @@ use crate::state::{ActiveScreen, AppState, VersionTarget};
 /// Resolve the version selector chosen in the submenu into the string
 /// `install_dependencies` expects.
 ///
-/// `nfqws` maps the recommended entry to a pinned tag, while strategies use the
-/// symbolic `recommended`; the two flows deliberately do not share one mapping.
+/// The symbolic `recommended` is understood by both downloaders, so the
+/// generation-specific pinned tag is left to `zapret_fetch` rather than
+/// hard-coded here.
 pub fn nfqws_version(app: &AppState) -> String {
     match &app.nfqws_target {
-        VersionTarget::Recommended => zapret_fetch::ZAPRET_REC_VER.to_string(),
+        VersionTarget::Recommended => "recommended".to_string(),
         VersionTarget::Latest => "latest".to_string(),
         VersionTarget::Tag(t) => t.clone(),
     }
@@ -37,9 +38,10 @@ pub fn download_zapret(
     rx: &Receiver<Event>,
 ) -> Result<(), io::Error> {
     let nfqws_ver = nfqws_version(app);
+    let gen = zapret_wrapper::fetch_generation(app.nfqws_gen);
 
     let res = run_download(terminal, rx, || {
-        zapret_fetch::install_dependencies(&zapret_wrapper::install_targets(), &nfqws_ver, "skip")
+        zapret_fetch::install_dependencies(&zapret_wrapper::install_targets(), gen, &nfqws_ver, "skip")
     })?;
 
     if let Err(e) = res {
@@ -59,9 +61,10 @@ pub fn download_strategies(
     rx: &Receiver<Event>,
 ) -> Result<(), io::Error> {
     let strat_ver = strategies_version(app);
+    let gen = zapret_wrapper::fetch_generation(app.strat_gen);
 
     let res = run_download(terminal, rx, || {
-        zapret_fetch::install_dependencies(&zapret_wrapper::install_targets(), "skip", &strat_ver)
+        zapret_fetch::install_dependencies(&zapret_wrapper::install_targets(), gen, "skip", &strat_ver)
     })?;
 
     if let Err(e) = res {
@@ -81,10 +84,15 @@ pub fn download_defaults(
     terminal: &mut Terminal<CrosstermBackend<io::Stdout>>,
     rx: &Receiver<Event>,
 ) -> Result<(), io::Error> {
+    // Both halves of the recommended install are the same generation: whichever
+    // one the machine is set up for, so a mixed cache keeps its existing line.
+    let gen = zapret_wrapper::fetch_generation(zapret_wrapper::paths::auto_generation());
+
     let res = run_download(terminal, rx, || {
         zapret_fetch::install_dependencies(
             &zapret_wrapper::install_targets(),
-            zapret_fetch::ZAPRET_REC_VER,
+            gen,
+            "recommended",
             "recommended",
         )
     })?;

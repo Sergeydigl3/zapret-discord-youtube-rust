@@ -1,6 +1,8 @@
 use std::env;
 use std::path::{Path, PathBuf};
 
+pub use zapret_core::process::ZapretGen;
+
 /// Name of the downloaded strategy repository, present both as a cache entry
 /// and next to the executable.
 pub const REPO_DIR_NAME: &str = "zapret-discord-youtube-linux";
@@ -80,22 +82,42 @@ pub fn custom_strategies_dir() -> PathBuf {
     cache_dir().join("custom-strategies")
 }
 
-/// Directory the runtime binary (`nfqws` / `winws.exe`) is installed into.
-pub fn bin_runtime_dir() -> PathBuf {
-    cache_dir().join("bin")
-}
-
-/// Path of the runtime binary for the current platform.
-pub fn binary_path() -> PathBuf {
-    bin_runtime_dir().join(binary_name())
-}
-
-/// Name of the runtime binary on this platform.
+/// Directory the runtime binary of one generation is installed into.
 ///
-/// Owned by `zapret_core::process`, which is also what kills and looks for that
-/// image: one spelling of `winws.exe` / `nfqws` in the program.
-pub fn binary_name() -> &'static str {
-    zapret_core::process::daemon_image()
+/// One directory per generation, deliberately: both zips carry support
+/// files of the same name (`WinDivert.dll`, `WinDivert64.sys`) but not the
+/// same version, so installing v2 must never overwrite what v1 loads.
+pub fn bin_runtime_dir(gen: ZapretGen) -> PathBuf {
+    match gen {
+        ZapretGen::V1 => cache_dir().join("bin"),
+        ZapretGen::V2 => cache_dir().join("bin2"),
+    }
+}
+
+/// Path of the runtime binary of one generation for the current platform.
+pub fn binary_path(gen: ZapretGen) -> PathBuf {
+    bin_runtime_dir(gen).join(binary_name(gen))
+}
+
+/// Name of the runtime binary of one generation on this platform.
+///
+/// Owned by `zapret_core::process`, which is also what kills and looks for
+/// those images: one spelling of each name in the program.
+pub fn binary_name(gen: ZapretGen) -> &'static str {
+    zapret_core::process::daemon_image(gen)
+}
+
+/// The generation to assume when the configuration has no opinion: v2 only
+/// when nothing of v1 was ever installed, otherwise v1.
+///
+/// This only decides what the download menu offers by default. Running a
+/// strategy picks its own generation from the `.bat` file itself.
+pub fn auto_generation() -> ZapretGen {
+    if !binary_path(ZapretGen::V1).exists() && binary_path(ZapretGen::V2).exists() {
+        ZapretGen::V2
+    } else {
+        ZapretGen::V1
+    }
 }
 
 /// Directory with the `.bin` payload files referenced by the strategies.
@@ -110,6 +132,22 @@ pub fn repo_lists_dir() -> PathBuf {
     repo_dir().join("lists")
 }
 
+/// Directory with the v2 lua runtime (`blobs.lua`, `zapret-lib.lua`).
+pub fn lua_dir() -> PathBuf {
+    repo_dir().join("lua")
+}
+
+/// True when the lua runtime files a v2 strategy needs were downloaded with
+/// the strategies. They ship inside the strategy repository, so a v2 `.bat`
+/// without them is a v1-era download — the binary would die on startup
+/// looking for them, and an early check explains that far better.
+pub fn lua_runtime_present() -> bool {
+    let lua = lua_dir();
+    ["blobs.lua", "zapret-lib.lua", "zapret-antidpi.lua"]
+        .iter()
+        .all(|name| lua.join(name).exists())
+}
+
 /// Directory for log files.
 pub fn logs_dir() -> PathBuf {
     cache_dir().join("logs")
@@ -120,9 +158,11 @@ pub fn nfqws_output_log() -> PathBuf {
     logs_dir().join("nfqws_output.tmp")
 }
 
-/// True when the runtime binary is present.
+/// True when a runtime binary of either generation is present.
 pub fn nfqws_installed() -> bool {
-    binary_path().exists()
+    zapret_core::process::all_daemon_images()
+        .iter()
+        .any(|gen| binary_path(*gen).exists())
 }
 
 /// True when at least one strategy `.bat` is available, either in the

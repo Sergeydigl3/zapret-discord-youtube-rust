@@ -62,9 +62,21 @@ pub mod autotune;
 pub fn install_targets() -> zapret_fetch::InstallTargets {
     zapret_fetch::InstallTargets {
         cache_dir: paths::cache_dir(),
-        runtime_bin_dir: paths::bin_runtime_dir(),
+        runtime_bin_dir: paths::bin_runtime_dir(paths::ZapretGen::V1),
+        runtime_bin_dir2: paths::bin_runtime_dir(paths::ZapretGen::V2),
         // Deliberately not `paths::repo_dir()`: strategies have always been
         // unpacked into `<cache>/<repo name>`, ignoring the REPO_DIR override.
         strategies_dir: paths::cache_dir().join(paths::REPO_DIR_NAME),
+    }
+}
+
+/// Translate the wrapper's generation into the one `zapret_fetch` speaks.
+///
+/// `zapret_fetch` cannot depend on `zapret-core`, so the two enums stay
+/// separate; this is the only place they meet.
+pub fn fetch_generation(gen: paths::ZapretGen) -> zapret_fetch::Generation {
+    match gen {
+        paths::ZapretGen::V1 => zapret_fetch::Generation::V1,
+        paths::ZapretGen::V2 => zapret_fetch::Generation::V2,
     }
 }

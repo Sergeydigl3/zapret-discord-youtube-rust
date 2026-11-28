@@ -207,6 +207,17 @@ pub struct DownloadArgs {
 
     #[arg(long = "download-defaults", help = "Download both recommended versions")]
     pub download_defaults: bool,
+
+    /// Which runtime generation to download or list the tags of. `auto` picks
+    /// v2 only when v2 is installed alone, otherwise v1.
+    #[arg(
+        long = "generation",
+        value_name = "GEN",
+        value_parser = ["v1", "v2", "auto"],
+        default_value = "auto",
+        help = "Generation to download/list: v1 (winws/nfqws), v2 (winws2/nfqws2), or auto"
+    )]
+    pub generation: String,
 }
 
 /// Read-only inspection: print something and exit.
