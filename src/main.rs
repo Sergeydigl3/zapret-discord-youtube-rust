@@ -5,7 +5,6 @@
 //! command line, and hand over to [`app::run`]. Everything else lives in
 //! `zapret-wrapper` (the framing), `zapret-core` (the launch kernel) and
 //! `zapret-tui` (the interface).
-
 mod app;
 mod cli;
 #[cfg(target_os = "windows")]
