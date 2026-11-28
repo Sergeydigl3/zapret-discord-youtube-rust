@@ -5,7 +5,7 @@
 //! different questions and they do not belong on one screen:
 //!
 //! - **Summary** — which strategy do I pick. A verdict, the ranking that
-//!   produced it, and what the network is blocking.
+//!   produced it, and which checks passed.
 //! - **Details** — why. Every preset, every domain, every protocol, and what
 //!   each strategy did to each of them.
 
@@ -72,6 +72,31 @@ fn mark(ok: bool) -> Cell {
     } else {
         ("❌".to_string(), Theme::bad())
     }
+}
+
+fn status_mark(status: &CheckStatus) -> Cell {
+    match status {
+        CheckStatus::Pass => mark(true),
+        CheckStatus::Fail => mark(false),
+        CheckStatus::Skip => muted("—"),
+        CheckStatus::Unsupported => muted("N/S"),
+        CheckStatus::NotAdvertised => muted("N/A"),
+        CheckStatus::Unknown => ("?".to_string(), Theme::warn()),
+        CheckStatus::Error => ("ERR".to_string(), Theme::warn()),
+    }
+}
+
+fn protocol_mark(sr: &StrategyCheckResult, select: fn(&DomainProtocolCheck) -> &CheckStatus) -> Cell {
+    status_mark(&CheckStatus::aggregate(sr.domain_checks.iter().map(select)))
+}
+
+fn status_legend() -> Vec<Line<'static>> {
+    let mut lines: Vec<_> = ["atv_legend", "atv_support_legend", "atv_criteria", "atv_quic_note"]
+        .into_iter()
+        .map(|key| Line::from(Span::styled(rust_i18n::t!(key).into_owned(), Theme::muted())))
+        .collect();
+    lines.push(Line::from(""));
+    lines
 }
 
 fn plain(text: impl Into<String>) -> Cell {
@@ -154,9 +179,8 @@ fn table(caption: String, cols: &[Column], rows: Vec<Vec<Cell>>) -> Vec<Line<'st
 ///
 /// A strategy is not a row of one preset's table: the question the user leaves
 /// the sweep with is "which one do I pick", and that needs every preset's
-/// result for it in one place. `stable` is the part `works` cannot see — a
-/// strategy that unblocks a domain over exactly one protocol works right now
-/// and stops working the day that protocol is blocked.
+/// result for it in one place. `stable` counts domains answering over multiple
+/// protocols; it is coverage information, not the strategy's pass criterion.
 struct Ranked {
     name: String,
     unblocked: usize,
@@ -193,7 +217,10 @@ const PROTOCOLS: [(&str, &str); 4] = [("HTTP", "HTTP"), ("TLS12", "T1.2"), ("TLS
 
 /// How many of the four transports a domain came through on.
 fn breadth(dc: &DomainProtocolCheck) -> usize {
-    [dc.http, dc.tls12, dc.tls13, dc.quic].iter().filter(|ok| **ok).count()
+    [&dc.http, &dc.tls12, &dc.tls13, &dc.quic]
+        .into_iter()
+        .filter(|status| **status == CheckStatus::Pass)
+        .count()
 }
 
 /// Merge every preset's results for each strategy, best first.
@@ -206,13 +233,9 @@ fn ranking(results: &AutotuneResults) -> Vec<Ranked> {
 
     for preset in &results.preset_results {
         for sr in &preset.strategy_results {
-            // A domain that opens on more than one protocol is one that will
-            // still be open if the other one gets blocked later.
-            let stable = sr
-                .domain_checks
-                .iter()
-                .filter(|dc| (dc.tls12 || dc.tls13) && breadth(dc) >= 2)
-                .count();
+            // Show protocol coverage separately from the all-selected-checks
+            // verdict: passing two protocols does not make a strategy work.
+            let stable = sr.domain_checks.iter().filter(|dc| breadth(dc) >= 2).count();
 
             let entry = match ranked.iter_mut().find(|r| r.name == sr.strategy_name) {
                 Some(entry) => entry,
@@ -258,7 +281,7 @@ fn ranking(results: &AutotuneResults) -> Vec<Ranked> {
 
 /// A short label for how much a strategy is worth, given that it is on this row.
 fn verdict_for(entry: &Ranked, is_best: bool) -> Cell {
-    if is_best {
+    if is_best && entry.lifts_all() && entry.works_everywhere() {
         (rust_i18n::t!("atv_verdict_best").into_owned(), Theme::accent())
     } else if entry.lifts_all() && entry.works_everywhere() {
         (rust_i18n::t!("atv_verdict_stable").into_owned(), Theme::ok())
@@ -330,8 +353,7 @@ fn callout_box(title: String, body: &[Cell], width: u16) -> Vec<Line<'static>> {
 }
 
 fn ranking_table(entries: &[Ranked], width: u16) -> Vec<Line<'static>> {
-    // Wide enough for their own headings, so the table never has to ellipsise
-    // "Unblocked" into "Unblock…".
+    // Keep the count columns wide enough for their localized headings.
     let fixed = 11 + 9 + 9 + 11;
     let (name_w, protocols_w) = room2(fixed, 6, width);
     let cols = vec![
@@ -373,17 +395,11 @@ fn ranking_table(entries: &[Ranked], width: u16) -> Vec<Line<'static>> {
 /// What "pick this one" looks like, and the ranking that produced it.
 fn build_summary(results: &AutotuneResults, width: u16) -> Vec<Line<'static>> {
     let ranked = ranking(results);
-    let mut lines = vec![
-        Line::from(Span::styled(
-            format!(
-                "{}   {}",
-                rust_i18n::t!("atv_elapsed_total").replace("{}", &clock(results.elapsed_secs)),
-                rust_i18n::t!("atv_legend")
-            ),
-            Style::default().fg(Color::Gray),
-        )),
-        Line::from(""),
-    ];
+    let mut lines = vec![Line::from(Span::styled(
+        rust_i18n::t!("atv_elapsed_total").replace("{}", &clock(results.elapsed_secs)),
+        Style::default().fg(Color::Gray),
+    ))];
+    lines.extend(status_legend());
 
     // The verdict comes before anything else: it is what the sweep was run for.
     if ranked.is_empty() {
@@ -435,17 +451,21 @@ fn domain_table(preset: &PresetResult, width: u16) -> Vec<Line<'static>> {
         .domain_checks
         .iter()
         .map(|dc| {
+            let protocols = [&dc.http, &dc.tls12, &dc.tls13, &dc.quic];
             let state = if dc.baseline_pass {
                 (rust_i18n::t!("atv_open").to_string(), Theme::ok())
             } else {
-                (rust_i18n::t!("atv_blocked_word").to_string(), Theme::bad())
+                match CheckStatus::aggregate(protocols) {
+                    CheckStatus::Fail => (rust_i18n::t!("atv_blocked_word").to_string(), Theme::bad()),
+                    status => status_mark(&status),
+                }
             };
             vec![
                 plain(dc.domain.clone()),
-                mark(dc.http == CheckStatus::Pass),
-                mark(dc.tls12 == CheckStatus::Pass),
-                mark(dc.tls13 == CheckStatus::Pass),
-                mark(dc.quic == CheckStatus::Pass),
+                status_mark(&dc.http),
+                status_mark(&dc.tls12),
+                status_mark(&dc.tls13),
+                status_mark(&dc.quic),
                 state,
             ]
         })
@@ -476,7 +496,6 @@ fn strategy_table(preset: &PresetResult, width: u16) -> Vec<Line<'static>> {
         .strategy_results
         .iter()
         .map(|sr| {
-            let has = |proto: &str| sr.protocols_working.iter().any(|p| p == proto);
             let blocked = if sr.domains_fail.is_empty() {
                 muted(rust_i18n::t!("atv_none").to_string())
             } else {
@@ -485,10 +504,10 @@ fn strategy_table(preset: &PresetResult, width: u16) -> Vec<Line<'static>> {
             vec![
                 strategy_cell(sr),
                 plain(format!("{}/{}", sr.score(), sr.total())),
-                mark(has("HTTP")),
-                mark(has("TLS12")),
-                mark(has("TLS13")),
-                mark(has("QUIC")),
+                protocol_mark(sr, |dc| &dc.http),
+                protocol_mark(sr, |dc| &dc.tls12),
+                protocol_mark(sr, |dc| &dc.tls13),
+                protocol_mark(sr, |dc| &dc.quic),
                 blocked,
             ]
         })
@@ -516,21 +535,22 @@ fn domain_breakdown(sr: &StrategyCheckResult, width: u16) -> Vec<Line<'static>> 
         .domain_checks
         .iter()
         .map(|dc| {
-            // Browsers use HTTPS, so plain HTTP on port 80 is not an opening.
-            let opens = dc.tls12 || dc.tls13;
-            let style = if opens && breadth(dc) >= 2 {
+            let status = CheckStatus::aggregate([&dc.http, &dc.tls12, &dc.tls13, &dc.quic]);
+            let style = if dc.passes() {
                 Theme::ok()
-            } else if opens {
+            } else if status.is_excluded() {
+                Theme::muted()
+            } else if matches!(status, CheckStatus::Unknown | CheckStatus::Error) || breadth(dc) > 0 {
                 Theme::warn()
             } else {
                 Theme::bad()
             };
             vec![
                 (dc.domain.clone(), style),
-                mark(dc.http),
-                mark(dc.tls12),
-                mark(dc.tls13),
-                mark(dc.quic),
+                status_mark(&dc.http),
+                status_mark(&dc.tls12),
+                status_mark(&dc.tls13),
+                status_mark(&dc.quic),
             ]
         })
         .collect();
@@ -544,7 +564,7 @@ fn domain_breakdown(sr: &StrategyCheckResult, width: u16) -> Vec<Line<'static>> 
 
 /// The long way round: every preset, every domain, every protocol.
 fn build_details(results: &AutotuneResults, width: u16) -> Vec<Line<'static>> {
-    let mut lines = Vec::new();
+    let mut lines = status_legend();
 
     for preset in &results.preset_results {
         let working = preset.strategy_results.iter().filter(|s| s.works).count();
@@ -571,7 +591,7 @@ fn build_details(results: &AutotuneResults, width: u16) -> Vec<Line<'static>> {
         }
     }
 
-    if lines.is_empty() {
+    if results.preset_results.is_empty() {
         lines.push(Line::from(Span::styled(
             format!(" {}", rust_i18n::t!("atv_no_results")),
             Theme::warn(),
@@ -645,12 +665,13 @@ mod tests {
     use zapret_wrapper::autotune::DomainCheckResult;
 
     fn dc(domain: &str, http: bool, tls12: bool, tls13: bool, quic: bool) -> DomainProtocolCheck {
+        let status = |ok| if ok { CheckStatus::Pass } else { CheckStatus::Fail };
         DomainProtocolCheck {
             domain: domain.to_string(),
-            http,
-            tls12,
-            tls13,
-            quic,
+            http: status(http),
+            tls12: status(tls12),
+            tls13: status(tls13),
+            quic: status(quic),
         }
     }
 
@@ -661,7 +682,7 @@ mod tests {
         protocols: &[&str],
         checks: Vec<DomainProtocolCheck>,
     ) -> StrategyCheckResult {
-        let works = passed.len() >= failed.len();
+        let works = !passed.is_empty() && failed.is_empty();
         StrategyCheckResult {
             strategy_name: name.to_string(),
             domains_pass: passed.iter().map(|d| d.to_string()).collect(),

@@ -45,6 +45,7 @@ pub struct CommonArgs {
     #[arg(
         long = "cache-dir",
         short = 'd',
+        value_name = "PATH",
         help = "Cache directory for downloaded dependencies and strategies"
     )]
     pub cache_dir: Option<String>,
@@ -53,10 +54,15 @@ pub struct CommonArgs {
 /// Starting zapret: the old command-line surface plus the two headless modes.
 #[derive(Args, Debug, Clone)]
 pub struct RunArgs {
-    #[arg(short = 'c', long = "config", help = "Load configuration from file")]
+    #[arg(
+        short = 'c',
+        long = "config",
+        value_name = "FILE",
+        help = "Load configuration from file"
+    )]
     pub config: Option<String>,
 
-    #[arg(short = 's', long = "strategy", help = "Use specific strategy")]
+    #[arg(short = 's', long = "strategy", value_name = "NAME", help = "Use specific strategy")]
     pub strategy: Option<String>,
 
     /// Linux only: nftables and iptables can bind the rules to one output
