@@ -85,25 +85,31 @@ pub(super) fn collect_system_info() -> Vec<String> {
 
     let cache_dir = crate::paths::cache_dir();
 
-    let bin_path = crate::paths::binary_path();
-    if bin_path.exists() {
-        info.push("nfqws: installed".to_string());
-        if let Ok(output) = Command::new(&bin_path).arg("--version").output() {
-            if let Ok(s) = String::from_utf8(output.stdout) {
-                let ver = s.lines().next().unwrap_or("").trim().to_string();
+    // Report every generation installed side by side: a machine can carry both,
+    // and which one a strategy will launch is decided by the strategy itself.
+    for gen in zapret_core::process::all_daemon_images() {
+        let label = crate::paths::binary_name(gen).trim_end_matches(".exe");
+        let bin_path = crate::paths::binary_path(gen);
+        if bin_path.exists() {
+            info.push(format!("{label}: installed"));
+            if let Ok(output) = Command::new(&bin_path).arg("--version").output() {
+                let mut ver = String::new();
+                for stream in [output.stdout, output.stderr] {
+                    if let Ok(s) = String::from_utf8(stream) {
+                        let line = s.lines().next().unwrap_or("").trim().to_string();
+                        if !line.is_empty() {
+                            ver = line;
+                            break;
+                        }
+                    }
+                }
                 if !ver.is_empty() {
-                    info.push(format!("nfqws version: {}", ver));
+                    info.push(format!("{label} version: {ver}"));
                 }
             }
-            if let Ok(s) = String::from_utf8(output.stderr) {
-                let ver = s.lines().next().unwrap_or("").trim().to_string();
-                if !ver.is_empty() && !info.iter().any(|l| l.starts_with("nfqws version:")) {
-                    info.push(format!("nfqws version: {}", ver));
-                }
-            }
+        } else {
+            info.push(format!("{label}: not installed"));
         }
-    } else {
-        info.push("nfqws: not installed".to_string());
     }
 
     let strat_dir = cache_dir.join(crate::paths::REPO_DIR_NAME);

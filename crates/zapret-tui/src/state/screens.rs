@@ -508,6 +508,7 @@ impl DownloadDepsMenuState {
 
 #[derive(PartialEq, Clone, Copy, Debug)]
 pub enum DownloadSubmenuState {
+    Generation,
     Version,
     SelectTag,
     Start,
@@ -515,7 +516,8 @@ pub enum DownloadSubmenuState {
 }
 
 impl DownloadSubmenuState {
-    pub const ALL: [Self; 4] = [Self::Version, Self::SelectTag, Self::Start, Self::Back];
+    pub const ALL: [Self; 5] =
+        [Self::Generation, Self::Version, Self::SelectTag, Self::Start, Self::Back];
 
     pub fn next(self) -> Self {
         step_in(&Self::ALL, self, true)

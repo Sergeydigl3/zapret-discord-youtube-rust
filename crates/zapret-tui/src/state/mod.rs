@@ -12,6 +12,7 @@ use zapret_wrapper::config;
 use zapret_wrapper::domains;
 use zapret_wrapper::fakes::FakesState;
 use zapret_wrapper::lists::IpsetMode;
+use zapret_wrapper::paths::ZapretGen;
 
 pub use screens::{
     ActiveScreen, AutotuneMenuState, AutotuneProtocolsState, AutotuneReportTab, DownloadDepsMenuState,
@@ -79,6 +80,10 @@ pub struct AppState {
     pub fakes_select_for: FakesSelectTarget,
     pub nfqws_target: VersionTarget,
     pub strat_target: VersionTarget,
+    /// Which generation the downloaders fetch: a user choice, independent of
+    /// the generation the selected strategy will actually run.
+    pub nfqws_gen: ZapretGen,
+    pub strat_gen: ZapretGen,
 
     pub available_nfqws_tags: Vec<String>,
     pub available_strat_tags: Vec<String>,
@@ -228,6 +233,8 @@ impl AppState {
             fakes_select_for: FakesSelectTarget::DiscordUdp,
             nfqws_target: VersionTarget::Recommended,
             strat_target: VersionTarget::Recommended,
+            nfqws_gen: zapret_wrapper::paths::auto_generation(),
+            strat_gen: zapret_wrapper::paths::auto_generation(),
 
             available_nfqws_tags: Vec::new(),
             available_strat_tags: Vec::new(),

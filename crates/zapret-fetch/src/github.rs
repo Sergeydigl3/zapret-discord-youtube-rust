@@ -28,14 +28,15 @@ pub fn fetch_repo_tags(repo: &str) -> Result<Vec<String>, String> {
 }
 
 /// Resolve a version selector to a concrete release tag.
-/// `latest` queries the GitHub releases API and falls back to `ZAPRET_REC_VER`.
-pub(crate) fn resolve_tag(version: &str) -> Result<String, String> {
+/// `latest` queries the GitHub releases API for `repo` and falls back to
+/// `fallback`.
+pub(crate) fn resolve_tag(repo: &str, version: &str, fallback: &str) -> Result<String, String> {
     if version != "latest" {
         return Ok(version.to_string());
     }
 
     println!("{}", rust_i18n::t!("msg_fetch_rel"));
-    let latest_url = format!("https://api.github.com/repos/{}/releases/latest", crate::ZAPRET_REPO);
+    let latest_url = format!("https://api.github.com/repos/{}/releases/latest", repo);
     let req = ureq::get(&latest_url)
         .set("User-Agent", "zapret-rust")
         .call()
@@ -46,6 +47,6 @@ pub(crate) fn resolve_tag(version: &str) -> Result<String, String> {
     Ok(parsed
         .get("tag_name")
         .and_then(|t| t.as_str())
-        .unwrap_or(crate::ZAPRET_REC_VER)
+        .unwrap_or(fallback)
         .to_string())
 }

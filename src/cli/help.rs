@@ -242,6 +242,11 @@ fn download_rows(command: &Command) -> Vec<HelpRow> {
             "download_defaults",
             rust_i18n::t!("cli_opt_dl_defaults").to_string(),
         ),
+        HelpRow::new(
+            command,
+            "generation",
+            rust_i18n::t!("cli_opt_dl_gen").to_string(),
+        ),
     ]
 }
 

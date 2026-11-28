@@ -5,6 +5,7 @@
 //! strategy and a few switches; a [`LaunchPlan`] is a binary, a working
 //! directory, an argument vector and two port ranges, and nothing else.
 
+use crate::paths::ZapretGen;
 use crate::strategy;
 use crate::strategy::args::{build_args, game_filter};
 use zapret_core::daemon::LaunchPlan;
@@ -96,9 +97,12 @@ fn resolve_ttl(
 
 /// Read the strategy, expand it and produce the launch plan.
 ///
-/// Fails when the strategy cannot be read or does not contain exactly one
-/// `--wf-tcp` and one `--wf-udp` block, which is what the firewall backend
-/// needs and what the parser insists on.
+/// The strategy file itself decides which daemon generation gets started:
+/// a v2 `.bat` runs on `winws2`/`nfqws2` even if the previous run used v1.
+///
+/// Fails when the strategy cannot be read, does not contain exactly one
+/// `--wf-*` port block for its generation, or asks for a generation whose
+/// binary was never installed.
 pub fn plan(req: &RunRequest) -> Result<LaunchPlan, String> {
     let path = strategy::resolve(&req.strategy);
     let parsed = strategy::parse_bat_file(
@@ -106,10 +110,28 @@ pub fn plan(req: &RunRequest) -> Result<LaunchPlan, String> {
         game_filter(req.gamefilter_tcp, req.gamefilter_udp).as_ref(),
     )?;
 
+    // The binary follows the strategy, not the configuration: mixed-version
+    // installs are normal and running whatever the file asked for is the
+    // least surprising outcome.
+    let gen = parsed.generation;
+    let binary = crate::paths::binary_path(gen);
+    if !binary.exists() {
+        return Err(match gen {
+            ZapretGen::V1 => rust_i18n::t!("err_gen_bin_missing_v1").to_string(),
+            ZapretGen::V2 => rust_i18n::t!("err_gen_bin_missing_v2").to_string(),
+        });
+    }
+    // A v2 strategy only works with its lua runtime, which ships inside the
+    // strategy repository. Catching that here beats a daemon that dies on
+    // startup with a lua error nobody can read through the capture log.
+    if gen == ZapretGen::V2 && !crate::paths::lua_runtime_present() {
+        return Err(rust_i18n::t!("err_lua_missing").to_string());
+    }
+
     let ttl = resolve_ttl(req.ttl_override, req.ttl_from_config, crate::config::load_ttl);
 
     Ok(LaunchPlan {
-        binary: crate::paths::binary_path(),
+        binary,
         work_dir: crate::paths::repo_dir(),
         args: build_args(&parsed, ttl),
         tcp_ports: parsed.tcp_ports,
