@@ -157,6 +157,8 @@ fn execute(args: &Cli, action: Action) -> Result<(), String> {
         Action::TtlAutopick => run_ttl_autopick(args),
         Action::Service(action) => run_service(args, action),
         Action::Defender(action) => run_defender(action),
+        #[cfg(target_os = "linux")]
+        Action::FixDiscordOpenh264(restart) => zapret_wrapper::discord::fix_openh264(restart),
     }
 }
 

@@ -16,7 +16,7 @@
 //! L4  autotune
 //! L3  run, plan, service, diagnose
 //! L2  lists, strategy
-//! L1  config, defender, domains, fakes, platform, router
+//! L1  config, defender, discord, domains, fakes, platform, router
 //! L0  paths
 //! ```
 //!
@@ -36,6 +36,7 @@ pub mod paths;
 // L1 — configuration, operating system access and the files they own.
 pub mod config;
 pub mod defender;
+pub mod discord;
 pub mod domains;
 pub mod fakes;
 pub mod platform;

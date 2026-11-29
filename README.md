@@ -235,6 +235,10 @@ nix develop .
     ./zapret-rust --show-config
     ./zapret-rust --list-strategies
     ```
+*   **Починить декодер H.264 во всех профилях Discord (Linux):**
+    ```bash
+    ./zapret-rust --fix-discord-openh264
+    ```
 
 ---
 
@@ -306,6 +310,42 @@ services.zapret-rust.enable = true;
 2. Откройте **🔒 Исключения Defender** (Defender Exclusions).
 3. Нажмите **➕ Добавить папку в исключения** (Add folder to exclusions).
 4. Программа запустит PowerShell в фоне и добавит папку кэша в белый список антивируса.
+
+---
+
+## 🎬 Discord: звук есть, а картинки нет (Linux)
+
+На Linux у Discord бывает так: картинка приходящего стрима не показывается, хотя звук есть. В логах Discord ошибки вида:
+
+```text
+[MediaEngineStore] OpenH264 download failed Error: Response status was 403
+avcodec_open2 error: -1313558101 / Failed to initialize decoder
+```
+
+Discord сам скачивает библиотеку-декодер `libopenh264-*.so` с `ciscobinary.openh264.org`, но её CDN (CloudFront) для некоторых регионов отвечает `403`, и декодер не инициализируется. Флаг `--fix-discord-openh264` кладёт проверенную библиотеку прямо в кэш Discord, минуя эту загрузку. **Никакие правила zapret/nfqws не изменяются**, а для своего профиля права администратора не нужны — запись идёт в домашнюю папку пользователя.
+
+Флаг обходит домашние папки всех пользователей (`/home/*` плюс своя `HOME`) и чинит каждый найденный профиль: snap, Flatpak и обычную установку. Библиотека скачивается один раз и сверяется по SHA-256; если оригинальный CDN недоступен, берётся архивная копия той же библиотеки.
+
+| Установка | Папка профиля |
+|---|---|
+| Snap | `~/snap/discord/current/.config/discord` |
+| Flatpak | `~/.var/app/com.discordapp.Discord/config/discord` |
+| Обычная установка | `~/.config/discord`, для текущего пользователя — ещё и `$XDG_CONFIG_HOME/discord` |
+
+Профиль, которого в домашней папке нет, не создаётся: чужое приложение меню не устанавливает. Чтобы починить профиль **другого** пользователя, нужен root — файл отдаётся владельцу профиля, чтобы Discord мог заменить его сам.
+
+*   **Починить, а Discord перезапустить вручную:**
+    ```bash
+    ./zapret-rust --fix-discord-openh264
+    ```
+*   **Починить и сразу перезапустить Discord:**
+    ```bash
+    ./zapret-rust --fix-discord-openh264 --fix-discord-restart
+    ```
+
+После установки полностью выйдите из Discord (иконка в трее → **Quit Discord**) и откройте его заново — или добавьте флаг `--fix-discord-restart`, который перезапустит **ваш** Discord: snap, Flatpak или обычную установку. Чужие сессии программа не трогает.
+
+То же самое есть в TUI: строка **🎬 Починить H.264 в Discord** в группе **System** главного меню (Linux). Из меню Discord не перезапускается — после починки выйдите из него сами, либо используйте флаг `--fix-discord-restart`.
 
 ---
 

@@ -159,6 +159,12 @@ fn dispatch(
         tasks::download::download_defaults(app, terminal, rx)?;
     }
 
+    #[cfg(target_os = "linux")]
+    if app.should_fix_discord {
+        app.should_fix_discord = false;
+        tasks::fix::fix_discord(app, terminal, rx)?;
+    }
+
     if let Some(file_path) = app.should_open_editor.take() {
         tasks::edit::open_in_editor(app, &file_path, terminal, rx, reader)?;
     }

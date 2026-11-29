@@ -67,6 +67,8 @@ pub enum Action {
     TtlAutopick,
     Service(ServiceAction),
     Defender(DefenderAction),
+    #[cfg(target_os = "linux")]
+    FixDiscordOpenh264(bool),
 }
 
 impl Action {
@@ -122,6 +124,8 @@ impl Action {
             Self::TtlAutopick => "--ttl-autopick",
             Self::Service(action) => action.label(),
             Self::Defender(action) => action.label(),
+            #[cfg(target_os = "linux")]
+            Self::FixDiscordOpenh264(_) => "--fix-discord-openh264",
         }
     }
 }

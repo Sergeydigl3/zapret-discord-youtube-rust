@@ -130,7 +130,9 @@ impl History {
 ///
 /// `Interface` is Linux-only: nftables and iptables can bind the rules to one
 /// output device and WinDivert cannot, so on Windows the row does not exist
-/// rather than existing and doing nothing.
+/// rather than existing and doing nothing. `FixDiscord` is Linux-only for the
+/// same reason: it repairs files of the Discord desktop app, which is the one
+/// platform the decoder download actually fails on.
 #[derive(PartialEq, Clone, Copy, Debug)]
 pub enum MainMenuState {
     #[cfg(target_os = "windows")]
@@ -146,6 +148,8 @@ pub enum MainMenuState {
     ListsEditor,
     Autotune,
     Extended,
+    #[cfg(target_os = "linux")]
+    FixDiscord,
     ServiceSettings,
     Run,
     Quit,
@@ -210,6 +214,8 @@ impl MainMenuState {
             rows: &[
                 #[cfg(target_os = "windows")]
                 Self::DefenderSettings,
+                #[cfg(target_os = "linux")]
+                Self::FixDiscord,
                 Self::ServiceSettings,
             ],
         },

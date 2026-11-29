@@ -242,17 +242,14 @@ fn download_rows(command: &Command) -> Vec<HelpRow> {
             "download_defaults",
             rust_i18n::t!("cli_opt_dl_defaults").to_string(),
         ),
-        HelpRow::new(
-            command,
-            "generation",
-            rust_i18n::t!("cli_opt_dl_gen").to_string(),
-        ),
+        HelpRow::new(command, "generation", rust_i18n::t!("cli_opt_dl_gen").to_string()),
     ]
 }
 
 /// Rows of the "actions" group.
 fn action_rows(command: &Command) -> Vec<HelpRow> {
-    vec![
+    let mut rows: Vec<HelpRow> = Vec::new();
+    rows.extend([
         HelpRow::new(command, "autotune", rust_i18n::t!("cli_opt_autotune").to_string()),
         HelpRow::new(
             command,
@@ -330,7 +327,21 @@ fn action_rows(command: &Command) -> Vec<HelpRow> {
             "edit_domains",
             rust_i18n::t!("cli_opt_edit_domains").replace("{presets}", &preset_names()),
         ),
-    ]
+    ]);
+    #[cfg(target_os = "linux")]
+    rows.extend([
+        HelpRow::new(
+            command,
+            "fix_discord_openh264",
+            rust_i18n::t!("cli_opt_fix_discord_openh264").to_string(),
+        ),
+        HelpRow::new(
+            command,
+            "fix_discord_restart",
+            rust_i18n::t!("cli_opt_fix_discord_restart").replace("{fix_flag}", "--fix-discord-openh264"),
+        ),
+    ]);
+    rows
 }
 
 /// Rows of the "inspect" group.

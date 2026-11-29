@@ -57,6 +57,10 @@ pub fn activate(app: &mut AppState) {
             app.open(ActiveScreen::ExtendedSubmenu);
             app.extended_menu = crate::state::screens::ExtendedMenuState::Ttl;
         }
+        // Not a setting and not a submenu: the repair prints its own progress on
+        // the console, so the flag only asks the session to hand the terminal over.
+        #[cfg(target_os = "linux")]
+        MainMenuState::FixDiscord => app.should_fix_discord = true,
         MainMenuState::Run => {
             if app.check_dependencies() {
                 app.should_run = true;
