@@ -87,7 +87,7 @@ pub(super) fn collect_system_info() -> Vec<String> {
 
     // Report every generation installed side by side: a machine can carry both,
     // and which one a strategy will launch is decided by the strategy itself.
-    for gen in zapret_core::process::all_daemon_images() {
+    for gen in zapret_gen::Generation::ALL {
         let label = crate::paths::binary_name(gen).trim_end_matches(".exe");
         let bin_path = crate::paths::binary_path(gen);
         if bin_path.exists() {

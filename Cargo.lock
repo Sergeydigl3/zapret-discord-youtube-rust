@@ -3481,6 +3481,7 @@ dependencies = [
  "rust-i18n",
  "serde_json",
  "windows-service",
+ "zapret-gen",
 ]
 
 [[package]]
@@ -3492,8 +3493,13 @@ dependencies = [
  "serde_json",
  "tar",
  "ureq",
+ "zapret-gen",
  "zip",
 ]
+
+[[package]]
+name = "zapret-gen"
+version = "1.0.0"
 
 [[package]]
 name = "zapret-rust"
@@ -3508,6 +3514,7 @@ dependencies = [
  "windows-service",
  "zapret-core",
  "zapret-fetch",
+ "zapret-gen",
  "zapret-tui",
  "zapret-wrapper",
 ]
@@ -3521,6 +3528,7 @@ dependencies = [
  "unicode-width 0.1.14",
  "zapret-core",
  "zapret-fetch",
+ "zapret-gen",
  "zapret-wrapper",
 ]
 
@@ -3539,6 +3547,7 @@ dependencies = [
  "windows-service",
  "zapret-core",
  "zapret-fetch",
+ "zapret-gen",
 ]
 
 [[package]]

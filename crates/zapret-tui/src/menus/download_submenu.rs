@@ -1,7 +1,7 @@
 use crate::menus::{Menu, Row};
 use crate::state::screens::{DownloadSubmenuState, VersionTarget};
 use crate::state::AppState;
-use zapret_wrapper::paths::ZapretGen;
+use zapret_gen::Generation;
 
 /// The downloader's generation and version picker.
 ///
@@ -17,29 +17,28 @@ pub fn render(app: &AppState, is_zapret: bool) -> Menu {
     } else {
         app.download_strategies_menu
     };
-    let gen = if is_zapret {
-        app.nfqws_gen
-    } else {
-        app.strat_gen
-    };
+    let gen = if is_zapret { app.nfqws_gen } else { app.strat_gen };
     let target = if is_zapret {
         &app.nfqws_target
     } else {
         &app.strat_target
     };
 
-    let rec_ver = match (is_zapret, gen) {
-        (true, ZapretGen::V1) => zapret_fetch::ZAPRET_REC_VER.to_string(),
-        (true, ZapretGen::V2) => zapret_fetch::ZAPRET2_REC_VER.to_string(),
-        (false, ZapretGen::V1) => zapret_fetch::STRAT_REC_VER[..7].to_string(),
-        (false, ZapretGen::V2) => zapret_fetch::STRAT2_REC_VER.to_string(),
+    // The recommended version is whatever this generation pins; only a v1
+    // strategy pin is a full commit hash, and a row shows its short form.
+    let rec_ver = if is_zapret {
+        gen.runtime_rec_ver().to_string()
+    } else if gen == Generation::V1 {
+        gen.strategies_rec_ver()[..7].to_string()
+    } else {
+        gen.strategies_rec_ver().to_string()
     };
 
-    let gen_value = ["v1", "v2"]
+    let gen_value = Generation::ALL
         .iter()
-        .map(|label| {
-            let current = (*label == "v1" && gen == ZapretGen::V1) || (*label == "v2" && gen == ZapretGen::V2);
-            if current {
+        .map(|candidate| {
+            let label = candidate.as_str();
+            if *candidate == gen {
                 format!("[● {label}]")
             } else {
                 format!("[{label}]")
@@ -77,10 +76,7 @@ pub fn render(app: &AppState, is_zapret: bool) -> Menu {
         .collect::<Vec<String>>()
         .join(" ");
 
-    let mut rows = vec![Row::value(
-        rust_i18n::t!("menu_subdl_gen").to_string(),
-        gen_value,
-    )];
+    let mut rows = vec![Row::value(rust_i18n::t!("menu_subdl_gen").to_string(), gen_value)];
     rows.push(Row::value(
         if is_zapret {
             rust_i18n::t!("menu_subdl_title_zapret").to_string()

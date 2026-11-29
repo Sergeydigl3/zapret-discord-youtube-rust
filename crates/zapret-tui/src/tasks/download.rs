@@ -38,7 +38,7 @@ pub fn download_zapret(
     rx: &Receiver<Event>,
 ) -> Result<(), io::Error> {
     let nfqws_ver = nfqws_version(app);
-    let gen = zapret_wrapper::fetch_generation(app.nfqws_gen);
+    let gen = app.nfqws_gen;
 
     let res = run_download(terminal, rx, || {
         zapret_fetch::install_dependencies(&zapret_wrapper::install_targets(), gen, &nfqws_ver, "skip")
@@ -61,7 +61,7 @@ pub fn download_strategies(
     rx: &Receiver<Event>,
 ) -> Result<(), io::Error> {
     let strat_ver = strategies_version(app);
-    let gen = zapret_wrapper::fetch_generation(app.strat_gen);
+    let gen = app.strat_gen;
 
     let res = run_download(terminal, rx, || {
         zapret_fetch::install_dependencies(&zapret_wrapper::install_targets(), gen, "skip", &strat_ver)
@@ -84,17 +84,12 @@ pub fn download_defaults(
     terminal: &mut Terminal<CrosstermBackend<io::Stdout>>,
     rx: &Receiver<Event>,
 ) -> Result<(), io::Error> {
-    // Both halves of the recommended install are the same generation: whichever
-    // one the machine is set up for, so a mixed cache keeps its existing line.
-    let gen = zapret_wrapper::fetch_generation(zapret_wrapper::paths::auto_generation());
+    // The one-stop install is the v2 line: fresh machines should not start on
+    // the legacy v1. Download the v1 runtime from its own downloader instead.
+    let gen = zapret_gen::Generation::V2;
 
     let res = run_download(terminal, rx, || {
-        zapret_fetch::install_dependencies(
-            &zapret_wrapper::install_targets(),
-            gen,
-            "recommended",
-            "recommended",
-        )
+        zapret_fetch::install_dependencies(&zapret_wrapper::install_targets(), gen, "recommended", "recommended")
     })?;
 
     if let Err(e) = res {

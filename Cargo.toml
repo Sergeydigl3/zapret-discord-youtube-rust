@@ -13,6 +13,7 @@ repository = "https://github.com/Sergeydigl3/zapret-discord-youtube-rust"
 [dependencies]
 zapret-core = { path = "crates/zapret-core" }
 zapret-fetch = { path = "crates/zapret-fetch" }
+zapret-gen = { path = "crates/zapret-gen" }
 zapret-tui = { path = "crates/zapret-tui" }
 zapret-wrapper = { path = "crates/zapret-wrapper" }
 clap = { version = "4.4", features = ["derive"] }

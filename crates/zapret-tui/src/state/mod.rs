@@ -7,12 +7,12 @@
 pub mod actions;
 pub mod screens;
 
+use zapret_gen::Generation;
 use zapret_wrapper::autotune::{AutotuneConfig, AutotuneResults};
 use zapret_wrapper::config;
 use zapret_wrapper::domains;
 use zapret_wrapper::fakes::FakesState;
 use zapret_wrapper::lists::IpsetMode;
-use zapret_wrapper::paths::ZapretGen;
 
 pub use screens::{
     ActiveScreen, AutotuneMenuState, AutotuneProtocolsState, AutotuneReportTab, DownloadDepsMenuState,
@@ -82,8 +82,8 @@ pub struct AppState {
     pub strat_target: VersionTarget,
     /// Which generation the downloaders fetch: a user choice, independent of
     /// the generation the selected strategy will actually run.
-    pub nfqws_gen: ZapretGen,
-    pub strat_gen: ZapretGen,
+    pub nfqws_gen: Generation,
+    pub strat_gen: Generation,
 
     pub available_nfqws_tags: Vec<String>,
     pub available_strat_tags: Vec<String>,
@@ -194,6 +194,9 @@ impl AppState {
             .position(|m| m == &current_ipset_mode)
             .unwrap_or(0);
 
+        let mut autotune_config = AutotuneConfig::default();
+        autotune_config.strategy_indices = (0..strategies.len()).collect();
+
         let mut app = Self {
             #[cfg(target_os = "linux")]
             interfaces,
@@ -233,8 +236,8 @@ impl AppState {
             fakes_select_for: FakesSelectTarget::DiscordUdp,
             nfqws_target: VersionTarget::Recommended,
             strat_target: VersionTarget::Recommended,
-            nfqws_gen: zapret_wrapper::paths::auto_generation(),
-            strat_gen: zapret_wrapper::paths::auto_generation(),
+            nfqws_gen: zapret_wrapper::paths::default_generation(),
+            strat_gen: zapret_wrapper::paths::default_generation(),
 
             available_nfqws_tags: Vec::new(),
             available_strat_tags: Vec::new(),
@@ -261,7 +264,7 @@ impl AppState {
             domain_files,
             domain_files_index: 0,
 
-            autotune_config: AutotuneConfig::default(),
+            autotune_config,
             autotune_results: None,
             has_autotune_results_file: zapret_wrapper::autotune::load_results_file().is_some(),
             autotune_menu: AutotuneMenuState::PresetSelection,
