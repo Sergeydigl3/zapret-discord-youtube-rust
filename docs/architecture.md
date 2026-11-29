@@ -196,15 +196,31 @@ Both exist on disk and both are reachable through `paths`:
 - `paths::bin_runtime_dir()` — `<cache>/bin`, where `nfqws` / `winws.exe` is installed.
 - `paths::bin_assets_dir()` — `<repo>/bin`, the `.bin` payload files a strategy refers to.
 
-### `--cache-dir` and the list files
+### Where the cache lives
 
-`paths::repo_dir()` and `paths::exe_relative_lists_dir()` are deliberately
-different. The first honours `ZAPRET_CACHE_DIR`; the second resolves relative to
-the executable only, which is what the list editor and the ipset modes use. So
-`--cache-dir` does not reach the lists. That is the current behaviour, kept as
-is; the two names exist so the difference is visible instead of accidental.
-Making `exe_relative_lists_dir()` delegate to `repo_dir()` is a one-line change
-and belongs in its own `fix(paths)` commit.
+`paths::cache_dir()` defaults to `/var/cache/zapret` on unix and
+`<exe dir>/zaprust_cache` on Windows; `ZAPRET_CACHE_DIR` and `--cache-dir`
+override it everywhere.
+
+Remember what that daemon is, really: it is launched as the root user (uid 0)
+but it does not hold root's powers. `nfqws` reopens its hostlists *after*
+dropping privileges, and the uid change resets the process's capabilities —
+`CAP_DAC_OVERRIDE` included. A capability-less uid 0 obeys plain file
+permissions like any other foreign uid, so every directory on the path to the
+cache must be traversable by it. A home directory is `700`, hence the system
+path on unix: `/var/cache/zapret` is reachable by a daemon that is nominally
+root and practically powerless. Any `--cache-dir` the user picks has to satisfy
+the same rule. Deleting the cache directory is the only reset the program has:
+no uninstaller, no saved state anywhere else.
+
+### `--cache-dir` reaches everything
+
+There is one resolver for the list files: `paths::lists_dir()`, which is
+`repo_lists_dir()` — the very directory the daemon works in. The list editor and
+the ipset modes therefore read and write exactly what zapret reads, and
+`--cache-dir` moves them all together. The old exe-relative resolver was a
+dev-era artefact: with a system-wide cache it sent the editor to a directory
+that no longer exists.
 
 ## The TUI
 
