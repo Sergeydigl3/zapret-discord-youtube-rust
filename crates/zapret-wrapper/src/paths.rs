@@ -1,4 +1,4 @@
-use std::env;
+﻿use std::env;
 use std::path::{Path, PathBuf};
 
 use zapret_gen::Generation;
@@ -7,10 +7,13 @@ use zapret_gen::Generation;
 /// and next to the executable.
 pub const REPO_DIR_NAME: &str = "zapret-discord-youtube-linux";
 
+/// Name of the directory next to the executable where the whole cache lives.
+pub const CACHE_DIR_NAME: &str = "zaprust_cache";
+
 /// Root for everything the application writes and downloads.
 ///
-/// `ZAPRET_CACHE_DIR` wins, then the directory of the running executable, then
-/// the current directory.
+/// `ZAPRET_CACHE_DIR` wins, then `<exe dir>/zaprust_cache`, then the current
+/// directory.
 pub fn cache_dir() -> PathBuf {
     if let Ok(val) = env::var("ZAPRET_CACHE_DIR") {
         return PathBuf::from(val);
@@ -19,7 +22,8 @@ pub fn cache_dir() -> PathBuf {
     env::current_exe()
         .ok()
         .and_then(|path| path.parent().map(Path::to_path_buf))
-        .unwrap_or_else(|| PathBuf::from("."))
+        .map(|exe_dir| exe_dir.join(CACHE_DIR_NAME))
+        .unwrap_or_else(|| PathBuf::from(CACHE_DIR_NAME))
 }
 
 /// Directory holding the downloaded strategy `.bat` files and the lists.
