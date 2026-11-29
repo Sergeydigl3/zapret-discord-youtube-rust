@@ -1,5 +1,5 @@
 ﻿use std::env;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use zapret_gen::Generation;
 
@@ -7,18 +7,37 @@ use zapret_gen::Generation;
 /// and next to the executable.
 pub const REPO_DIR_NAME: &str = "zapret-discord-youtube-linux";
 
-/// Name of the directory next to the executable where the whole cache lives.
+/// Name of the cache directory that sits next to the executable on Windows.
 pub const CACHE_DIR_NAME: &str = "zaprust_cache";
+
+/// Cache root used by default on every non-Windows target.
+pub const UNIX_CACHE_DIR: &str = "/var/cache/zapret";
 
 /// Root for everything the application writes and downloads.
 ///
-/// `ZAPRET_CACHE_DIR` wins, then `<exe dir>/zaprust_cache`, then the current
-/// directory.
+/// `ZAPRET_CACHE_DIR` wins, then `/var/cache/zapret` on unix and
+/// `<exe dir>/zaprust_cache` on Windows.
+///
+/// Unix puts the cache in a system location on purpose: `nfqws` reopens its
+/// hostlists *after* it drops privileges, and a uid change resets the
+/// process's capabilities — including `CAP_DAC_OVERRIDE`, which is the only
+/// thing that lets uid 0 ignore file permissions. A home directory is commonly
+/// `700`, so a cache under `~/...` becomes unreachable once the daemon has
+/// dropped, no matter what uid it drops to.
 pub fn cache_dir() -> PathBuf {
     if let Ok(val) = env::var("ZAPRET_CACHE_DIR") {
         return PathBuf::from(val);
     }
+    default_cache_dir()
+}
 
+#[cfg(not(target_os = "windows"))]
+fn default_cache_dir() -> PathBuf {
+    PathBuf::from(UNIX_CACHE_DIR)
+}
+
+#[cfg(target_os = "windows")]
+fn default_cache_dir() -> PathBuf {
     env::current_exe()
         .ok()
         .and_then(|path| path.parent().map(Path::to_path_buf))
@@ -37,38 +56,13 @@ pub fn repo_dir() -> PathBuf {
 
 /// Directory holding the list files (`ipset-all.txt` and friends).
 ///
-/// Resolved strictly relative to the executable, with the current directory as
-/// a dev-mode fallback. It deliberately does **not** consult `ZAPRET_CACHE_DIR`,
-/// so `--cache-dir` never reaches the lists.
-///
-/// FIXME(zapret): `--cache-dir` should reach the lists as well. This resolver
-/// exists to keep the current behaviour byte-for-byte while the duplicated path
-/// logic is being collapsed into one place. Fixing it means calling `repo_dir()`
-/// here, and that is a behaviour change, so it belongs in its own `fix(paths)`
-/// commit rather than in the restructuring.
-pub fn exe_relative_lists_dir() -> PathBuf {
-    let exe_dir = env::current_exe()
-        .map(|p| p.parent().unwrap().to_path_buf())
-        .unwrap_or_else(|_| env::current_dir().unwrap_or_default());
-
-    let base_dir = exe_dir.join(REPO_DIR_NAME);
-    let lists_dir = base_dir.join("lists");
-
-    if lists_dir.exists() && lists_dir.is_dir() {
-        return lists_dir;
-    }
-    if base_dir.exists() && base_dir.is_dir() {
-        return base_dir;
-    }
-
-    // Fallback to the current directory for dev mode.
-    let local_base = Path::new(REPO_DIR_NAME);
-    let local_lists = local_base.join("lists");
-    if local_lists.exists() && local_lists.is_dir() {
-        local_lists
-    } else {
-        local_base.to_path_buf()
-    }
+/// This is one resolver with the daemon's own working `lists` directory, so the
+/// list editor and the ipset modes can never drift away from the files the
+/// daemon actually loads — and `--cache-dir` reaches all of them equally. The
+/// old exe-relative resolution made a system-wide cache unreachable from the
+/// editor the moment the cache moved out of the executable's directory.
+pub fn lists_dir() -> PathBuf {
+    repo_lists_dir()
 }
 
 const CONFIG_FILENAME: &str = "conf.env";

@@ -28,6 +28,10 @@ pub(super) const FWMARK: &str = "0x40000000";
 /// kernel, not to the daemon that is currently listening on it.
 pub(super) const QUEUE_ARGS: &str = "--qnum=200";
 
+/// Privilege target, written ahead of everything else and for every strategy
+/// of both generations: it is a daemon switch, not a strategy parameter.
+pub(super) const UID_ARG: &str = "--uid=0:0";
+
 /// The per-generation decisions [`build_args`] cannot make itself.
 ///
 /// Implemented once per generation, in `v1.rs` and `v2.rs`. Adding a branch
@@ -106,7 +110,10 @@ pub fn build_args(parsed: &ParsedStrategy, ttl: Option<u8>) -> Vec<String> {
 /// The one loop every generation runs through: a head, then every token of
 /// every group, then the close-out of a group the file left open.
 fn build_args_for<A: GenerationArgs>(parsed: &ParsedStrategy, ttl: Option<u8>) -> Vec<String> {
-    let mut args = A::head(parsed);
+    // The daemon switch goes before the head of either generation: binary,
+    // then this, then everything the strategy and the platform contribute.
+    let mut args = vec![UID_ARG.to_string()];
+    args.extend(A::head(parsed));
     // Stripping only makes sense when a hop count is actually being asked for.
     // Without this guard an ordinary run would lose the strategy's own autottl
     // just because a fixed TTL was configured.
@@ -164,6 +171,14 @@ mod tests {
             udp_ports: "443".into(),
             nfqws_params: groups.iter().map(|g| g.to_string()).collect(),
             generation: gen,
+        }
+    }
+
+    #[test]
+    fn the_uid_switch_leads_every_generation() {
+        for gen in [Generation::V1, Generation::V2] {
+            let args = build_args(&parsed_with(gen, &["--filter-tcp=443 --new"]), None);
+            assert_eq!(args[0], UID_ARG, "{gen:?}");
         }
     }
 

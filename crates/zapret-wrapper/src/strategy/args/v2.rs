@@ -93,8 +93,9 @@ mod tests {
     #[test]
     fn the_v2_linux_head_uses_the_renamed_fwmark_flag() {
         let args = build_args(&parsed_with(Generation::V2, &["--lua-desync=fake:blob=x --new"]), None);
-        assert_eq!(args[0], "--fwmark=0x40000000");
-        assert_eq!(args[1], "--qnum=200");
+        assert_eq!(args[0], "--uid=0:0");
+        assert_eq!(args[1], "--fwmark=0x40000000");
+        assert_eq!(args[2], "--qnum=200");
         assert!(
             !args.iter().any(|a| a.starts_with("--dpi-desync-fwmark")),
             "nfqws2 has no such option: {args:?}"
@@ -105,8 +106,9 @@ mod tests {
     #[test]
     fn the_v2_windows_head_filters_the_out_direction() {
         let args = build_args(&parsed_with(Generation::V2, &["--new"]), None);
-        assert_eq!(args[0], "--wf-tcp-out=80,443");
-        assert_eq!(args[1], "--wf-udp-out=443");
+        assert_eq!(args[0], "--uid=0:0");
+        assert_eq!(args[1], "--wf-tcp-out=80,443");
+        assert_eq!(args[2], "--wf-udp-out=443");
     }
 
     /// v2 has no global TTL flags: every desync function gets the floor
