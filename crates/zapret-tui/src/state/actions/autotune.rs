@@ -18,6 +18,16 @@ pub fn activate(app: &mut AppState) {
                 if app.strategies.is_empty() {
                     app.show_error(rust_i18n::t!("err_no_strats").into_owned());
                 } else {
+                    // Strategies fetched after startup join the default "all
+                    // ticked" selection; anything the user unticked stays out.
+                    let known = app.autotune_config.strategy_indices.clone();
+                    for i in 0..app.strategies.len() {
+                        if !known.contains(&i) {
+                            app.autotune_config.strategy_indices.push(i);
+                        }
+                    }
+                    app.autotune_config.strategy_indices.sort_unstable();
+                    app.autotune_config.strategy_indices.dedup();
                     app.autotune_strat_index = 0;
                     app.open(ActiveScreen::AutotuneStrategiesSubmenu);
                 }

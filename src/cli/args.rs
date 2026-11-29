@@ -208,8 +208,8 @@ pub struct DownloadArgs {
     #[arg(long = "download-defaults", help = "Download both recommended versions")]
     pub download_defaults: bool,
 
-    /// Which runtime generation to download or list the tags of. `auto` picks
-    /// v2 only when v2 is installed alone, otherwise v1.
+    /// Which runtime generation to download or list the tags of. `auto` is the
+    /// default generation: v2.
     #[arg(
         long = "generation",
         value_name = "GEN",

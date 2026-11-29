@@ -8,6 +8,7 @@ description = "Framing of zapret-rust: everything that knows what a zapret strat
 [dependencies]
 zapret-core = { path = "../zapret-core" }
 zapret-fetch = { path = "../zapret-fetch" }
+zapret-gen = { path = "../zapret-gen" }
 nix = { version = "0.27", features = ["signal", "user"] }
 regex = "1.10.2"
 rust-i18n = "4.1.0"

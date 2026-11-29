@@ -54,8 +54,8 @@ impl Default for AutotuneConfig {
     fn default() -> Self {
         Self {
             preset_indices: vec![0],
-            num_requests: 3,
-            check_http: true,
+            num_requests: 2,
+            check_http: false,
             check_tls12: true,
             check_tls13: true,
             check_quic: true,

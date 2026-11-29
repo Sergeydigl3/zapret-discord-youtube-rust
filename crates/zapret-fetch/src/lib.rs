@@ -7,15 +7,17 @@
 //! reached later through `zapret_wrapper::paths`.
 //!
 //! Two generations of zapret are supported and they are *not* interchangeable:
-//! v1 (`winws` / `nfqws`) ships as a tarball from `bol-van/zapret`, v2
-//! (`winws2` / `nfqws2`) ships as a zip from `bol-van/zapret2`. The generation
-//! is a parameter of every download, never inferred here, because the caller
-//! owns the choice.
+//! v1 (`winws` / `nfqws`) is released from `bol-van/zapret`, v2 (`winws2` /
+//! `nfqws2`) from `bol-van/zapret2`. Both ship the runtime as a tar.gz release
+//! asset, so the archive format is not a difference: the *name* is. The
+//! generation is a parameter of every download, never inferred here, because
+//! the caller owns the choice; every fact that differs per generation comes
+//! from `zapret_gen::Generation`, which this crate re-exports.
 //!
 //! The zone is split by concern: `platform_matrix` maps the running OS and
 //! architecture onto a release directory, `github` talks to the GitHub API, and
 //! `archive` unpacks what was downloaded. This module keeps the two top-level
-//! operations and the version constants the interface refers to.
+//! operations and the one repository constant the interface refers to.
 //!
 //! Progress is written straight to stdout with `println!`, which is what the
 //! downloader screen in the TUI relies on: it hands the terminal over and lets
@@ -34,41 +36,13 @@ use std::path::{Path, PathBuf};
 use platform_matrix::detect_platform_dir;
 
 pub use github::fetch_repo_tags;
+pub use zapret_gen::Generation;
 
-/// The generation of the runtime a download is for.
-///
-/// Owned by this crate, which must not depend on `zapret-core`; the wrapper
-/// translates between this and `zapret_core::process::ZapretGen`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Generation {
-    V1,
-    V2,
-}
-
-impl Generation {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::V1 => "v1",
-            Self::V2 => "v2",
-        }
-    }
-
-    pub fn parse(value: &str) -> Option<Self> {
-        match value.trim().to_ascii_lowercase().as_str() {
-            "v1" | "winws" | "nfqws" => Some(Self::V1),
-            "v2" | "winws2" | "nfqws2" => Some(Self::V2),
-            _ => None,
-        }
-    }
-}
-
-pub const ZAPRET_REPO: &str = "bol-van/zapret";
-pub const ZAPRET2_REPO: &str = "bol-van/zapret2";
-pub const ZAPRET_REC_VER: &str = "v72.13";
-pub const ZAPRET2_REC_VER: &str = "v1.0.8";
+/// The strategies repository is one tree shared by both generations: a v2
+/// download is a *tagged release* of the same repo, while v1 uses a commit or
+/// the tip of `main` as a source archive. The generation decides the endpoint
+/// shape and the recommended pin; it does not change the repo.
 pub const STRAT_REPO: &str = "Flowseal/zapret-discord-youtube";
-pub const STRAT_REC_VER: &str = "9503dc045133000af8075e066f09bb469008e530";
-pub const STRAT2_REC_VER: &str = "2.0.0-rc";
 
 const STRAT_REPO_ZIP: &str = "https://github.com/Flowseal/zapret-discord-youtube/archive/refs/heads/main.zip";
 
@@ -128,10 +102,7 @@ pub fn download_nfqws(targets: &InstallTargets, gen: Generation, version: &str) 
 
     println!("{}", rust_i18n::t!("msg_chk_nfqws"));
 
-    let (repo, rec_ver) = match gen {
-        Generation::V1 => (ZAPRET_REPO, ZAPRET_REC_VER),
-        Generation::V2 => (ZAPRET2_REPO, ZAPRET2_REC_VER),
-    };
+    let rec_ver = gen.runtime_rec_ver();
     // `recommended` is a selector, not a tag: it names the pinned version this
     // generation ships with. `resolve_tag` only special-cases `latest`, so the
     // selector is folded to its tag here.
@@ -142,24 +113,14 @@ pub fn download_nfqws(targets: &InstallTargets, gen: Generation, version: &str) 
     let platform = detect_platform_dir()?;
     println!("{}{}", rust_i18n::t!("msg_det_plat"), platform);
 
-    let tag = github::resolve_tag(repo, version, rec_ver)?;
+    let tag = github::resolve_tag(gen.runtime_repo(), version, rec_ver)?;
     println!("{}{}", rust_i18n::t!("msg_using_tag"), tag);
 
-    // The two generations ship differently: v1 as a tar.gz whose `zapret-<tag>`
-    // root is left on disk, v2 as a zip whose `zapret2-<tag>` root the unpacker
-    // strips. What they carry below `binaries/<platform>` is otherwise the same.
-    let (archive, url, tar_gz) = match gen {
-        Generation::V1 => (
-            format!("zapret-{tag}.tar.gz"),
-            format!("https://github.com/{repo}/releases/download/{tag}/zapret-{tag}.tar.gz"),
-            true,
-        ),
-        Generation::V2 => (
-            format!("zapret2-{tag}.zip"),
-            format!("https://github.com/{repo}/releases/download/{tag}/zapret2-{tag}.zip"),
-            false,
-        ),
-    };
+    // Both generations ship the runtime as a tar.gz release asset carrying a
+    // `zapret-<tag>` / `zapret2-<tag>` root; what is below `binaries/<platform>`
+    // is otherwise the same.
+    let archive = gen.archive_file(&tag);
+    let url = gen.release_url(&tag);
 
     // Use local temp directory inside cache_dir to avoid Windows Defender blocks
     let tmp_dir = targets.cache_dir.join(".tmp_zapret_download");
@@ -176,20 +137,9 @@ pub fn download_nfqws(targets: &InstallTargets, gen: Generation, version: &str) 
     std::io::copy(&mut response, &mut file).map_err(|e| format!("{}{}", rust_i18n::t!("err_write_arc"), e))?;
 
     println!("{}", rust_i18n::t!("msg_ext_arc"));
-    if tar_gz {
-        archive::unpack_tar_gz(&tmp_archive, &tmp_dir)?;
-    } else {
-        archive::unpack_zip(&tmp_archive, &tmp_dir)?;
-    }
+    archive::unpack_tar_gz(&tmp_archive, &tmp_dir)?;
 
-    // v1 keeps its `zapret-<tag>` root; v2's root is already stripped by the zip
-    // unpacker, so its `binaries` sit directly under the temp directory.
-    let binaries_dir = match gen {
-        Generation::V1 => tmp_dir.join(format!("zapret-{tag}")),
-        Generation::V2 => tmp_dir.to_path_buf(),
-    }
-    .join("binaries")
-    .join(platform);
+    let binaries_dir = tmp_dir.join(gen.archive_root(&tag)).join("binaries").join(platform);
 
     install_runtime(&binaries_dir, bin_dir, gen)?;
 
@@ -218,10 +168,9 @@ fn install_runtime(source_dir: &Path, bin_dir: &Path, gen: Generation) -> Result
         return Ok(());
     }
 
-    let bin_name = match gen {
-        Generation::V1 => "nfqws",
-        Generation::V2 => "nfqws2",
-    };
+    // `daemon_image` carries the Windows extension; the Linux archive holds the
+    // bare name. Stripping the suffix is a spelling, not a platform decision.
+    let bin_name = gen.daemon_image().strip_suffix(".exe").unwrap_or(gen.daemon_image());
     let bin_file = source_dir.join(bin_name);
     if !bin_file.exists() {
         return Err(format!("Could not find {} in {:?}", bin_name, source_dir));
@@ -247,6 +196,38 @@ fn install_runtime(source_dir: &Path, bin_dir: &Path, gen: Generation) -> Result
     Ok(())
 }
 
+/// Where to fetch the strategies for one generation.
+///
+/// This is the only place the two generations still diverge on `gen` directly,
+/// because the difference is not a datum about a generation but about the
+/// endpoint: v1 is served as a plain source archive of `main` or of a pinned
+/// commit, v2 as a *release asset* — only the tagged release carries the
+/// `lua/` runtime and the `*.bin` payloads a v2 strategy depends on.
+fn strategies_url(gen: Generation, version: &str) -> Result<String, String> {
+    match gen {
+        Generation::V1 => {
+            let source_archive = |what: &str| format!("https://github.com/{STRAT_REPO}/archive/{what}.zip");
+            Ok(match version {
+                "latest" => STRAT_REPO_ZIP.to_string(),
+                "recommended" => source_archive(gen.strategies_rec_ver()),
+                version => source_archive(version),
+            })
+        }
+        // v2 is one archive per release, named after its tag; every selector
+        // therefore has to become a tag first.
+        Generation::V2 => {
+            let tag = match version {
+                "recommended" => gen.strategies_rec_ver().to_string(),
+                "latest" => github::resolve_tag(STRAT_REPO, "latest", gen.strategies_rec_ver())?,
+                version => version.to_string(),
+            };
+            Ok(format!(
+                "https://github.com/{STRAT_REPO}/releases/download/{tag}/zapret-discord-youtube-{tag}.zip"
+            ))
+        }
+    }
+}
+
 pub fn download_strategies(targets: &InstallTargets, gen: Generation, version: &str) -> Result<(), String> {
     if version == "skip" {
         return Ok(());
@@ -254,24 +235,7 @@ pub fn download_strategies(targets: &InstallTargets, gen: Generation, version: &
 
     let target_dir = &targets.strategies_dir;
 
-    let url = match gen {
-        Generation::V1 => match version {
-            "latest" => STRAT_REPO_ZIP.to_string(),
-            "recommended" => format!("https://github.com/{STRAT_REPO}/archive/{STRAT_REC_VER}.zip"),
-            version => format!("https://github.com/{STRAT_REPO}/archive/{version}.zip"),
-        },
-        // The v2 strategies ship as a release asset, not as a source archive:
-        // only the tagged release carries the `lua/` runtime and the `*.bin`
-        // payloads a v2 strategy depends on.
-        Generation::V2 => {
-            let tag = match version {
-                "recommended" => STRAT2_REC_VER.to_string(),
-                "latest" => github::resolve_tag(STRAT_REPO, "latest", STRAT2_REC_VER)?,
-                version => version.to_string(),
-            };
-            format!("https://github.com/{STRAT_REPO}/releases/download/{tag}/zapret-discord-youtube-{tag}.zip")
-        }
-    };
+    let url = strategies_url(gen, version)?;
 
     println!("{}", rust_i18n::t!("msg_dl_strat"));
     let req = ureq::get(&url)

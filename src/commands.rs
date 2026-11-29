@@ -6,6 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
+use zapret_gen::Generation;
 use zapret_wrapper::autotune::{self, AutotuneConfig, SweepEvent};
 use zapret_wrapper::config::{self, RunConfig};
 use zapret_wrapper::domains;
@@ -28,13 +29,11 @@ pub fn run(args: &Cli) -> Result<(), String> {
 }
 
 /// Resolve the `--generation` selector into a concrete generation.
-fn cli_generation(args: &Cli) -> Result<paths::ZapretGen, String> {
-    match args.downloads.generation.as_str() {
-        "v1" => Ok(paths::ZapretGen::V1),
-        "v2" => Ok(paths::ZapretGen::V2),
-        // `auto` follows the same rule the rest of the program uses.
-        _ => Ok(paths::auto_generation()),
-    }
+///
+/// Anything the table does not recognize — `auto` included — follows the same
+/// rule the rest of the program uses.
+fn cli_generation(args: &Cli) -> Generation {
+    Generation::parse(&args.downloads.generation).unwrap_or_else(paths::default_generation)
 }
 
 fn execute(args: &Cli, action: Action) -> Result<(), String> {
@@ -49,37 +48,22 @@ fn execute(args: &Cli, action: Action) -> Result<(), String> {
             Ok(())
         }
         Action::DownloadZapret(version) => {
-            let gen = cli_generation(args)?;
+            let gen = cli_generation(args);
             let version = zapret_version(&version);
-            zapret_fetch::install_dependencies(
-                &zapret_wrapper::install_targets(),
-                zapret_wrapper::fetch_generation(gen),
-                &version,
-                "skip",
-            )?;
+            zapret_fetch::install_dependencies(&zapret_wrapper::install_targets(), gen, &version, "skip")?;
             println!("{}", rust_i18n::t!("msg_dl_zapret_ok"));
             Ok(())
         }
         Action::DownloadStrategies(version) => {
-            let gen = cli_generation(args)?;
+            let gen = cli_generation(args);
             let version = strategies_version(&version);
-            zapret_fetch::install_dependencies(
-                &zapret_wrapper::install_targets(),
-                zapret_wrapper::fetch_generation(gen),
-                "skip",
-                &version,
-            )?;
+            zapret_fetch::install_dependencies(&zapret_wrapper::install_targets(), gen, "skip", &version)?;
             println!("{}", rust_i18n::t!("msg_dl_strat_ok"));
             Ok(())
         }
         Action::DownloadDefaults => {
-            let gen = cli_generation(args)?;
-            zapret_fetch::install_dependencies(
-                &zapret_wrapper::install_targets(),
-                zapret_wrapper::fetch_generation(gen),
-                "recommended",
-                "recommended",
-            )?;
+            let gen = cli_generation(args);
+            zapret_fetch::install_dependencies(&zapret_wrapper::install_targets(), gen, "recommended", "recommended")?;
             println!("{}", rust_i18n::t!("msg_dl_all_ok"));
             Ok(())
         }
@@ -123,12 +107,8 @@ fn execute(args: &Cli, action: Action) -> Result<(), String> {
             Ok(())
         }
         Action::ListTagsZapret => {
-            let gen = cli_generation(args)?;
-            let repo = match gen {
-                paths::ZapretGen::V1 => zapret_fetch::ZAPRET_REPO,
-                paths::ZapretGen::V2 => zapret_fetch::ZAPRET2_REPO,
-            };
-            for tag in zapret_fetch::fetch_repo_tags(repo)? {
+            let gen = cli_generation(args);
+            for tag in zapret_fetch::fetch_repo_tags(gen.runtime_repo())? {
                 println!("{}", tag);
             }
             Ok(())
@@ -401,9 +381,14 @@ fn strategies_version(version: &str) -> String {
     }
 }
 
+/// `recommended` and `latest` stay symbolic for both downloaders; everything
+/// else is a tag or a commit. `recommended` must resolve against the selected
+/// generation's pinned version — the generation is handed to `zapret_fetch`
+/// and the download resolves it there. Substituting a tag locally would pin
+/// whichever generation this module happened to default to.
 fn zapret_version(version: &str) -> String {
     match version.trim().to_ascii_lowercase().as_str() {
-        "" | "recommended" | "rec" => zapret_fetch::ZAPRET_REC_VER.to_string(),
+        "" | "recommended" | "rec" => "recommended".to_string(),
         "latest" => "latest".to_string(),
         _ => version.to_string(),
     }
@@ -566,7 +551,7 @@ fn build_autotune_config(args: &Cli) -> Result<AutotuneConfig, String> {
         None => (0..strategies.len()).collect(),
     };
 
-    cfg.check_http = true;
+    cfg.check_http = false;
     cfg.check_tls12 = true;
     cfg.check_tls13 = true;
     cfg.check_quic = true;

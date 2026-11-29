@@ -13,58 +13,7 @@
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-/// Which zapret generation a daemon binary belongs to.
-///
-/// The two generations ship as completely different binaries — v1 as
-/// `winws.exe`/`nfqws`, v2 as `winws2.exe`/`nfqws2` — with incompatible
-/// command lines. Nothing here ever guesses: a caller is told which
-/// generation it is talking about, and the strategy file being run is what
-/// decides the generation.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum ZapretGen {
-    #[default]
-    V1,
-    V2,
-}
-
-impl ZapretGen {
-    /// The name this generation is called by in configuration and at the
-    /// command line.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::V1 => "v1",
-            Self::V2 => "v2",
-        }
-    }
-
-    /// Inverse of [`Self::as_str`], tolerating case and surrounding space.
-    pub fn parse(value: &str) -> Option<Self> {
-        match value.trim().to_ascii_lowercase().as_str() {
-            "v1" => Some(Self::V1),
-            "v2" => Some(Self::V2),
-            _ => None,
-        }
-    }
-}
-
-/// Image name of the zapret daemon of one generation on this platform.
-pub fn daemon_image(gen: ZapretGen) -> &'static str {
-    match (cfg!(target_os = "windows"), gen) {
-        (true, ZapretGen::V1) => "winws.exe",
-        (true, ZapretGen::V2) => "winws2.exe",
-        (false, ZapretGen::V1) => "nfqws",
-        (false, ZapretGen::V2) => "nfqws2",
-    }
-}
-
-/// Every daemon image this program knows how to stop and look for.
-///
-/// A machine that has had both generations installed can have stale
-/// processes of either one holding the queue; cleaning up only the
-/// generation we happen to be about to start would leave the other behind.
-pub fn all_daemon_images() -> [ZapretGen; 2] {
-    [ZapretGen::V1, ZapretGen::V2]
-}
+use zapret_gen::Generation;
 
 /// Full image name for a process, as the platform spells it.
 ///
@@ -106,9 +55,7 @@ pub fn is_process_running(image: &str) -> bool {
 /// Either generation counts: the nfqueue is shared between them, so a live
 /// v2 daemon blocks a v1 run just as well as the other way around.
 pub fn is_daemon_running() -> bool {
-    all_daemon_images()
-        .iter()
-        .any(|gen| is_process_running(daemon_image(*gen)))
+    Generation::ALL.iter().any(|gen| is_process_running(gen.daemon_image()))
 }
 
 /// Force-kill every process with this image name, including its children.
@@ -140,8 +87,8 @@ pub fn kill_process(image: &str) -> bool {
 /// that have no handle anywhere: a daemon left over from an earlier run, one
 /// started by hand, one belonging to a managed service.
 pub fn kill_stale_zapret() {
-    for gen in all_daemon_images() {
-        let _ = kill_process(daemon_image(gen));
+    for gen in Generation::ALL {
+        let _ = kill_process(gen.daemon_image());
     }
 }
 

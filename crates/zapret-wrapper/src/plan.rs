@@ -5,10 +5,10 @@
 //! strategy and a few switches; a [`LaunchPlan`] is a binary, a working
 //! directory, an argument vector and two port ranges, and nothing else.
 
-use crate::paths::ZapretGen;
 use crate::strategy;
 use crate::strategy::args::{build_args, game_filter};
 use zapret_core::daemon::LaunchPlan;
+use zapret_gen::Generation;
 
 /// What the user asked to run.
 #[derive(Clone, Debug)]
@@ -117,14 +117,14 @@ pub fn plan(req: &RunRequest) -> Result<LaunchPlan, String> {
     let binary = crate::paths::binary_path(gen);
     if !binary.exists() {
         return Err(match gen {
-            ZapretGen::V1 => rust_i18n::t!("err_gen_bin_missing_v1").to_string(),
-            ZapretGen::V2 => rust_i18n::t!("err_gen_bin_missing_v2").to_string(),
+            Generation::V1 => rust_i18n::t!("err_gen_bin_missing_v1").to_string(),
+            Generation::V2 => rust_i18n::t!("err_gen_bin_missing_v2").to_string(),
         });
     }
     // A v2 strategy only works with its lua runtime, which ships inside the
     // strategy repository. Catching that here beats a daemon that dies on
     // startup with a lua error nobody can read through the capture log.
-    if gen == ZapretGen::V2 && !crate::paths::lua_runtime_present() {
+    if gen.lua_required() && !crate::paths::lua_runtime_present() {
         return Err(rust_i18n::t!("err_lua_missing").to_string());
     }
 

@@ -8,6 +8,7 @@ description = "Terminal UI of zapret-rust. Owns every screen, menu and long-runn
 [dependencies]
 zapret-core = { path = "../zapret-core" }
 zapret-fetch = { path = "../zapret-fetch" }
+zapret-gen = { path = "../zapret-gen" }
 zapret-wrapper = { path = "../zapret-wrapper" }
 ratatui = "0.30.0"
 rust-i18n = "4.1.0"
