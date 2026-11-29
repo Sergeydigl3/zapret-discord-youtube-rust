@@ -95,6 +95,10 @@ pub struct AppState {
     pub should_download_zapret: bool,
     pub should_download_strategies: bool,
     pub should_download_defaults: bool,
+    /// The Discord H.264 repair asked for on the main menu, Linux-only like the
+    /// repair itself.
+    #[cfg(target_os = "linux")]
+    pub should_fix_discord: bool,
     pub status_message: Option<String>,
 
     pub nfqws_installed: bool,
@@ -249,6 +253,8 @@ impl AppState {
             should_download_zapret: false,
             should_download_strategies: false,
             should_download_defaults: false,
+            #[cfg(target_os = "linux")]
+            should_fix_discord: false,
             status_message: None,
 
             nfqws_installed: zapret_wrapper::paths::nfqws_installed(),

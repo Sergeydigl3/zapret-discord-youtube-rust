@@ -35,6 +35,10 @@ pub struct Cli {
     #[command(flatten)]
     pub defender: DefenderArgs,
 
+    #[cfg(target_os = "linux")]
+    #[command(flatten)]
+    pub fix: FixArgs,
+
     #[arg(short = 'h', long = "help", help = "Show this help")]
     pub help: bool,
 }
@@ -350,4 +354,19 @@ pub struct DefenderArgs {
 
     #[arg(long = "defender-status", help = "Print the Defender exclusion status")]
     pub defender_status: bool,
+}
+
+/// Linux-only fixes for the Discord desktop app. These do not touch zapret:
+/// they repair the app's own files, so they need neither the firewall nor root.
+#[cfg(target_os = "linux")]
+#[derive(Args, Debug, Clone)]
+pub struct FixArgs {
+    #[arg(
+        long = "fix-discord-openh264",
+        help = "Restore Discord's H.264 decoder: put the pinned libopenh264 in Discord's cache"
+    )]
+    pub fix_discord_openh264: bool,
+
+    #[arg(long = "fix-discord-restart", help = "Restart Discord after --fix-discord-openh264")]
+    pub fix_discord_restart: bool,
 }

@@ -141,7 +141,7 @@ generator and the backends must not be separated.
 L4  autotune            the auto-tuning sweep, probes included
 L3  run, plan, service, diagnose   actions: running, installing a service, logging
 L2  lists, strategy     how zapret describes the network on disk
-L1  config, defender, domains, fakes, platform   configuration and OS access
+L1  config, defender, discord, domains, fakes, platform   configuration and OS access
 L0  paths               every path in the program
 ```
 
@@ -153,6 +153,7 @@ L0  paths               every path in the program
 | `domains` | The domain list files. Shared by autotune and the TTL sweep, which is what keeps those two from forming a cycle |
 | `fakes` | The `.bin` payloads a strategy references, and which one is active |
 | `defender` | The Windows Defender exclusion (Windows only) |
+| `discord` | The Discord desktop-app fix: dropping the pinned, checksum-verified `libopenh264` into the asset cache of every Discord profile on the machine — snap, Flatpak and native, in every user's home — when its CDN download fails (Linux only) |
 | `lists` | The list files (`ipset-all.txt` and friends): the directory, the available modes, applying one, and the user lists a run expects to exist |
 | `strategy` | `.bat` parsing, the bundled strategies, discovery of what is on disk, name resolution, and the `.bat` to argv conversion in `strategy::args`. `parser/` and `args/` are sub-zones: shared code plus one `v1.rs` / `v2.rs` per generation, and the common code knows nothing about the differences |
 | `plan` | `RunRequest` and its resolution into a `LaunchPlan` |
@@ -227,7 +228,7 @@ session then runs tasks::<job>.
 | `state` | `AppState` — data, the refreshes, and the screens in `state::screens` |
 | `state::actions` | One handler per screen. `actions/mod.rs` only routes |
 | `menus` | The rows each screen draws. No logic |
-| `tasks` | The jobs that hand the terminal to a child program: downloads and the editor |
+| `tasks` | The jobs that hand the terminal over: downloads, the editor, the Discord H.264 repair (Linux) |
 | `editor` | Choosing an editor from `$EDITOR` and falling back |
 
 The TUI depends on all four libraries: `zapret-core` for the firewall backend

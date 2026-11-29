@@ -3538,6 +3538,7 @@ version = "2.1.0"
 dependencies = [
  "aes 0.8.4",
  "aes-gcm",
+ "bzip2",
  "hmac 0.12.1",
  "nix 0.27.1",
  "regex",

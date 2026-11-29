@@ -3,7 +3,8 @@
 //! The program is a TUI by default. Every menu action has a flag equivalent
 //! here, so the same things can be configured and run from a script without a
 //! terminal: run, downloads, interface/strategy/gamefilter/backend/ipset/TTL/
-//! fakes/router, autotune, the service, Defender exclusions and the list files.
+//! fakes/router, autotune, the service, Defender exclusions, the Discord
+//! H.264 fix (Linux) and the list files.
 //!
 //! The flags themselves live in [`args`], grouped by the part of the program
 //! they belong to. This module only answers the questions the rest of the
@@ -127,6 +128,10 @@ impl Cli {
         if self.defender.defender_status {
             actions.push(Action::Defender(DefenderAction::Status));
         }
+        #[cfg(target_os = "linux")]
+        if self.fix.fix_discord_openh264 {
+            actions.push(Action::FixDiscordOpenh264(self.fix.fix_discord_restart));
+        }
 
         if actions.len() > 1 {
             let names: Vec<&str> = actions.iter().map(Action::label).collect();
@@ -135,6 +140,13 @@ impl Cli {
 
         if self.autotune.has_options() && !self.autotune.autotune {
             return Err(rust_i18n::t!("cli_err_autotune_opts").replace("{flag}", "--autotune"));
+        }
+
+        #[cfg(target_os = "linux")]
+        if self.fix.fix_discord_restart && !self.fix.fix_discord_openh264 {
+            return Err(rust_i18n::t!("cli_err_fix_discord_restart")
+                .replace("{flag}", "--fix-discord-restart")
+                .replace("{fix_flag}", "--fix-discord-openh264"));
         }
 
         // Run parameters are only useful for a launch. Supplying one means the

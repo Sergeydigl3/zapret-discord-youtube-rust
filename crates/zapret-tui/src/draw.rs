@@ -366,6 +366,8 @@ fn help_key(app: &AppState) -> &'static str {
             MainMenuState::ListsEditor => "help_lists",
             MainMenuState::Autotune => "help_autotune",
             MainMenuState::Extended => "help_extended",
+            #[cfg(target_os = "linux")]
+            MainMenuState::FixDiscord => "help_fix_discord",
             MainMenuState::ServiceSettings => "help_srv",
             MainMenuState::Run => "help_run",
             MainMenuState::Quit => "help_quit",
