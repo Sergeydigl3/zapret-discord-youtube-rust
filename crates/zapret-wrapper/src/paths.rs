@@ -1,4 +1,6 @@
 ﻿use std::env;
+#[cfg(target_os = "windows")]
+use std::path::Path;
 use std::path::PathBuf;
 
 use zapret_gen::Generation;
