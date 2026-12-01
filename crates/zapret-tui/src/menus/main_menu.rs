@@ -89,6 +89,8 @@ fn label_key(state: MainMenuState) -> &'static str {
         MainMenuState::ListsEditor => "menu_main_lists",
         MainMenuState::Autotune => "menu_main_autotune",
         MainMenuState::Extended => "menu_main_extended",
+        #[cfg(target_os = "linux")]
+        MainMenuState::FixDiscord => "menu_main_fix_discord",
         MainMenuState::ServiceSettings => "menu_main_service",
         MainMenuState::Run => "menu_main_run",
         MainMenuState::Quit => "menu_main_quit",
@@ -129,6 +131,8 @@ fn value_of(app: &AppState, state: MainMenuState) -> Option<String> {
         MainMenuState::ListsEditor => None,
         MainMenuState::Autotune => None,
         MainMenuState::Extended => None,
+        #[cfg(target_os = "linux")]
+        MainMenuState::FixDiscord => None,
         MainMenuState::ServiceSettings => None,
         MainMenuState::Run => None,
         MainMenuState::Quit => None,

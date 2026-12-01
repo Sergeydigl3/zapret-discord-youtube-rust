@@ -32,8 +32,8 @@ use unicode_width::UnicodeWidthStr;
 
 use crate::menus::{self, Menu};
 use crate::state::{
-    ActiveScreen, AppState, AutotuneBlockChecksState, AutotuneMenuState, AutotuneProtocolsState, DownloadDepsMenuState,
-    DownloadSubmenuState, ExtendedMenuState, FakesMenuState, GamefilterMenuState, MainMenuState, TtlMenuState,
+    ActiveScreen, AppState, AutotuneMenuState, AutotuneProtocolsState, DownloadDepsMenuState, DownloadSubmenuState,
+    ExtendedMenuState, FakesMenuState, GamefilterMenuState, MainMenuState, TtlMenuState,
 };
 use crate::theme::Theme;
 use crate::views;
@@ -207,9 +207,6 @@ fn menu_for(app: &AppState) -> Menu {
         ActiveScreen::AutotuneProtocolsSubmenu => {
             menus::autotune_menu::render_protocols(app, app.autotune_protocols_menu)
         }
-        ActiveScreen::AutotuneBlockChecksSubmenu => {
-            menus::autotune_menu::render_blockchecks(app, app.autotune_block_checks_menu)
-        }
         ActiveScreen::AutotunePresetSelectionSubmenu => menus::autotune_menu::render_presets(app),
         ActiveScreen::AutotuneStrategiesSubmenu => menus::autotune_menu::render_strategies(app),
         // Never reached: the report owns the whole middle band before a menu is
@@ -369,6 +366,8 @@ fn help_key(app: &AppState) -> &'static str {
             MainMenuState::ListsEditor => "help_lists",
             MainMenuState::Autotune => "help_autotune",
             MainMenuState::Extended => "help_extended",
+            #[cfg(target_os = "linux")]
+            MainMenuState::FixDiscord => "help_fix_discord",
             MainMenuState::ServiceSettings => "help_srv",
             MainMenuState::Run => "help_run",
             MainMenuState::Quit => "help_quit",
@@ -387,12 +386,14 @@ fn help_key(app: &AppState) -> &'static str {
             DownloadDepsMenuState::Back => "help_back",
         },
         ActiveScreen::DownloadZapretSubmenu => match app.download_zapret_menu {
+            DownloadSubmenuState::Generation => "help_dl_gen",
             DownloadSubmenuState::Version => "help_dl_ver",
             DownloadSubmenuState::SelectTag => "help_dl_tag",
             DownloadSubmenuState::Start => "help_dl_start",
             DownloadSubmenuState::Back => "help_back",
         },
         ActiveScreen::DownloadStrategiesSubmenu => match app.download_strategies_menu {
+            DownloadSubmenuState::Generation => "help_dl_gen",
             DownloadSubmenuState::Version => "help_dl_ver",
             DownloadSubmenuState::SelectTag => "help_dl_tag",
             DownloadSubmenuState::Start => "help_dl_start",
@@ -424,7 +425,6 @@ fn help_key(app: &AppState) -> &'static str {
             AutotuneMenuState::NumRequests => "help_autotune_req",
             AutotuneMenuState::Strategies => "help_autotune_strat_sel",
             AutotuneMenuState::Protocols => "help_autotune_proto",
-            AutotuneMenuState::BlockChecks => "help_autotune_blockchecks",
             AutotuneMenuState::EditDomains => "help_autotune_edit_domains",
             AutotuneMenuState::Results => "help_autotune_results_sel",
             AutotuneMenuState::Run => "help_autotune_run",
@@ -432,10 +432,6 @@ fn help_key(app: &AppState) -> &'static str {
         },
         ActiveScreen::AutotuneProtocolsSubmenu => match app.autotune_protocols_menu {
             AutotuneProtocolsState::Back => "help_back",
-            _ => "help_autotune_toggle",
-        },
-        ActiveScreen::AutotuneBlockChecksSubmenu => match app.autotune_block_checks_menu {
-            AutotuneBlockChecksState::Back => "help_back",
             _ => "help_autotune_toggle",
         },
         ActiveScreen::AutotuneEditDomainsSubmenu => "help_autotune_edit_domains",
@@ -505,5 +501,25 @@ pub fn draw(f: &mut Frame, app: &mut AppState) {
 
     if with_status {
         f.render_widget(Paragraph::new(clip(service_line(app), status.width)), status);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// Terminals disagree on how wide an emoji followed by U+FE0F is: the
+    /// width table calls it one cell, many terminals draw two. The mismatch
+    /// shifts the rest of the line and leaves stale characters behind when the
+    /// screen changes. UI strings use emoji that are wide on their own instead.
+    #[test]
+    fn ui_text_has_no_emoji_presentation_selector() {
+        for text in [
+            include_str!("../../../locales/ru.yml"),
+            include_str!("../../../locales/en.yml"),
+        ] {
+            assert!(
+                !text.contains('\u{fe0f}'),
+                "UI text must not rely on the emoji presentation selector"
+            );
+        }
     }
 }

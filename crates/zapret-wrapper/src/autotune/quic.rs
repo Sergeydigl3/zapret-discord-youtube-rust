@@ -8,7 +8,7 @@
 
 use std::io;
 use std::net::SocketAddr;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use aes::cipher::generic_array::GenericArray;
 use aes::cipher::{BlockEncrypt, KeyInit as AesKeyInit};
@@ -315,13 +315,73 @@ fn build_initial_frames(ch: &[u8]) -> Vec<u8> {
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub enum ProbeOutcome {
+pub(super) enum ProbeOutcome {
     Reply,
     NoReply,
     Error,
 }
 
-fn send_one_probe(sock: &std::net::UdpSocket, server_name: &str) -> ProbeOutcome {
+/// Check the unprotected fields of a QUIC v1 response to this connection.
+/// This is only a reachability check, not packet authentication or a completed
+/// TLS/HTTP/3 handshake. Version Negotiation is deliberately not a success.
+fn is_probe_response(packet: &[u8], client_dcid: &[u8], client_scid: &[u8]) -> bool {
+    let Some(&first) = packet.first() else {
+        return false;
+    };
+    if first & 0xc0 != 0xc0 || packet.get(1..5) != Some(&[0, 0, 0, 1]) {
+        return false;
+    }
+    let packet_type = (first >> 4) & 0x03;
+    if packet_type != 0 && packet_type != 3 {
+        return false;
+    }
+    let Some(&destination_len) = packet.get(5) else {
+        return false;
+    };
+    let destination_end = 6 + usize::from(destination_len);
+    if destination_len > 20 || packet.get(6..destination_end) != Some(client_scid) {
+        return false;
+    }
+    let Some(&source_len) = packet.get(destination_end) else {
+        return false;
+    };
+    let source_start = destination_end + 1;
+    let source_end = source_start + usize::from(source_len);
+    let Some(source) = packet.get(source_start..source_end) else {
+        return false;
+    };
+    if source_len > 20 {
+        return false;
+    }
+    let mut payload = &packet[source_end..];
+    if packet_type == 3 {
+        // Retry has a nonempty token followed by a 16-byte integrity tag.
+        return source != client_dcid && payload.len() > 16;
+    }
+
+    // Server Initial packets must have no token. The declared body must fit
+    // and contain enough bytes for the packet-number/header-protection sample.
+    if take_varint(&mut payload) != Some(0) {
+        return false;
+    }
+    let Some(length) = take_varint(&mut payload) else {
+        return false;
+    };
+    length >= 20 && length <= payload.len() as u64
+}
+
+fn take_varint(input: &mut &[u8]) -> Option<u64> {
+    let first = *input.first()?;
+    let length = 1usize << (first >> 6);
+    let bytes = input.get(..length)?;
+    let value = bytes[1..]
+        .iter()
+        .fold(u64::from(first & 0x3f), |value, byte| (value << 8) | u64::from(*byte));
+    *input = &input[length..];
+    Some(value)
+}
+
+fn send_one_probe(sock: &std::net::UdpSocket, server_name: &str, timeout: Duration) -> ProbeOutcome {
     let dcid = random_bytes(8);
     let scid = random_bytes(8);
     let ch = build_client_hello(server_name, &scid);
@@ -340,49 +400,70 @@ fn send_one_probe(sock: &std::net::UdpSocket, server_name: &str) -> ProbeOutcome
     }
 
     let pkt = build_initial_packet(&dcid, &scid, 0, pn_len, &frames);
+    if super::cancel::is_cancelled() {
+        return ProbeOutcome::NoReply;
+    }
     if sock.send(&pkt).is_err() {
         return ProbeOutcome::Error;
     }
 
+    let deadline = Instant::now() + timeout;
     let mut buf = [0u8; 2048];
-    match sock.recv(&mut buf) {
-        Ok(n) if n > 0 => ProbeOutcome::Reply,
-        Ok(_) => ProbeOutcome::NoReply,
-        Err(ref e) if e.kind() == io::ErrorKind::TimedOut || e.kind() == io::ErrorKind::WouldBlock => {
-            ProbeOutcome::NoReply
+    loop {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() || super::cancel::is_cancelled() {
+            return ProbeOutcome::NoReply;
         }
-        Err(_) => ProbeOutcome::Error,
+        if sock
+            .set_read_timeout(Some(remaining.min(Duration::from_millis(100))))
+            .is_err()
+        {
+            return ProbeOutcome::Error;
+        }
+        match sock.recv(&mut buf) {
+            Ok(n) if is_probe_response(&buf[..n], &dcid, &scid) => return ProbeOutcome::Reply,
+            Ok(_) => continue,
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted
+                ) => {}
+            Err(_) => return ProbeOutcome::Error,
+        }
     }
 }
 
-/// Sends one genuine QUIC v1 Initial packet on an already connected socket and
-/// reports whether a reply arrived (using the socket's read timeout).
-pub fn send_probe(sock: &std::net::UdpSocket, server_name: &str) -> ProbeOutcome {
-    send_one_probe(sock, server_name)
-}
-
-/// Sends genuine QUIC v1 Initial packets to `addr` and reports whether any
-/// reply arrives. Returns true on the first response; false if all attempts
-/// time out; also false on socket errors.
-pub fn probe_quic(addr: SocketAddr, server_name: &str, attempts: usize, timeout: Duration) -> bool {
-    let sock = match std::net::UdpSocket::bind("0.0.0.0:0") {
+/// Sends QUIC v1 Initial packets and waits for a matching Initial/Retry reply.
+/// A reply indicates QUIC reachability, not a completed HTTP/3 exchange.
+/// NoReply means no matching response arrived; Error means the probe could not
+/// be completed (local socket failure, cancellation or invalid parameters).
+pub(super) fn probe_quic(addr: SocketAddr, server_name: &str, attempts: usize, timeout: Duration) -> ProbeOutcome {
+    if attempts == 0 || timeout.is_zero() || super::cancel::is_cancelled() {
+        return ProbeOutcome::Error;
+    }
+    let bind_addr = if addr.is_ipv6() { "[::]:0" } else { "0.0.0.0:0" };
+    let sock = match std::net::UdpSocket::bind(bind_addr) {
         Ok(s) => s,
-        Err(_) => return false,
+        Err(_) => return ProbeOutcome::Error,
     };
     if sock.connect(addr).is_err() {
-        return false;
-    }
-    if sock.set_read_timeout(Some(timeout)).is_err() {
-        return false;
+        return ProbeOutcome::Error;
     }
     for _ in 0..attempts {
-        match send_one_probe(&sock, server_name) {
-            ProbeOutcome::Reply => return true,
+        if super::cancel::is_cancelled() {
+            return ProbeOutcome::Error;
+        }
+        match send_one_probe(&sock, server_name, timeout) {
+            ProbeOutcome::Reply => return ProbeOutcome::Reply,
             ProbeOutcome::NoReply => continue,
-            ProbeOutcome::Error => return false,
+            ProbeOutcome::Error => return ProbeOutcome::Error,
         }
     }
-    false
+    if super::cancel::is_cancelled() {
+        ProbeOutcome::Error
+    } else {
+        ProbeOutcome::NoReply
+    }
 }
 
 fn random_bytes(n: usize) -> Vec<u8> {
@@ -480,7 +561,12 @@ mod tests {
             for ip in ips.into_iter().take(4) {
                 let addr = SocketAddr::new(ip, 443);
                 let ok = probe_quic(addr, name, 2, Duration::from_secs(2));
-                println!("{} ({}) -> {}", name, ip, if ok { "REPLY" } else { "no reply" });
+                println!(
+                    "{} ({}) -> {}",
+                    name,
+                    ip,
+                    if ok == ProbeOutcome::Reply { "REPLY" } else { "no reply" }
+                );
             }
         }
     }

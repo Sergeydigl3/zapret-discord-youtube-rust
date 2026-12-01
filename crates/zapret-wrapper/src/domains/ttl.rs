@@ -28,19 +28,7 @@ pub fn ttl_domains_file_path() -> std::path::PathBuf {
 /// user can add/remove domains freely.
 pub fn ensure_ttl_file() -> Result<(), String> {
     let path = ttl_domains_file_path();
-    if path.exists() && !super::load_domain_file(&path).is_empty() {
-        return Ok(());
-    }
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)
-            .map_err(|e| format!("Cannot create directory '{}': {}", parent.display(), e))?;
-    }
-    let mut content = format!("# {}\n", rust_i18n::t!("domain_file_header_ttl"));
-    for d in TEST_DOMAINS {
-        content.push_str(d);
-        content.push('\n');
-    }
-    std::fs::write(&path, content).map_err(|e| format!("Cannot write '{}': {}", path.display(), e))
+    super::ensure_domain_file(&path, &rust_i18n::t!("domain_file_header_ttl"), TEST_DOMAINS)
 }
 
 /// Test domains come entirely from `ttl_domains.txt`; if the file is missing or
@@ -55,29 +43,11 @@ fn get_test_domains() -> Vec<String> {
 
 /// Check that the domain is reachable over TLS 1.3.
 ///
-/// `-k` skips certificate verification: the probe only checks that the TCP/TLS
-/// connection gets through the DPI, and `googlevideo.com` (apex of YouTube's
-/// video CDN) serves a wildcard cert that does not match the bare hostname.
-///
-/// The autotune probes run their own curl checks with different arguments and
-/// different timeouts, so this one is deliberately not shared with them.
-fn curl_tls_ok(domain: &str) -> bool {
-    std::process::Command::new("curl")
-        .arg("-s")
-        .arg("-k")
-        .args([
-            "--tlsv1.3",
-            "--connect-timeout",
-            "3",
-            "--max-time",
-            "3",
-            "-o",
-            crate::platform::null_device(),
-        ])
-        .arg(format!("https://{}", domain))
-        .output()
-        .map(|o| o.status.success())
-        .unwrap_or(false)
+/// This uses the same in-process probe as the autotune sweep, so both features
+/// ask the network the same question and neither depends on an external
+/// `curl` binary. The autotune probe uses its own timeout and request count.
+fn tls_ok(domain: &str) -> bool {
+    crate::autotune::probe::test_tls13(domain, 1)
 }
 
 /// Wait until the daemon this program just started is up.
@@ -86,19 +56,15 @@ fn curl_tls_ok(domain: &str) -> bool {
 /// be mistaken for it.
 fn wait_for_nfqws(timeout: Duration) -> bool {
     let deadline = std::time::Instant::now() + timeout;
-    let mut running = false;
     while std::time::Instant::now() < deadline {
         if zapret_core::daemon::is_running() {
-            running = true;
-            break;
+            // Let the daemon bind its socket before probing.
+            std::thread::sleep(Duration::from_millis(500));
+            return true;
         }
         std::thread::sleep(Duration::from_millis(200));
     }
-    if running {
-        // Let the daemon bind its socket before probing.
-        std::thread::sleep(Duration::from_millis(500));
-    }
-    running
+    false
 }
 
 /// One thing the sweep did, so the caller can draw it instead of holding the
@@ -116,7 +82,7 @@ pub enum TtlEvent {
     Found(u8),
 }
 
-/// Sweep TTL from 1 to 20, running winws with a fixed TTL each time and
+/// Sweep TTL from 3 to 20, running winws with a fixed TTL each time and
 /// probing real domains. Returns the first (minimum) working TTL.
 ///
 /// `on_event` is asked after every event; returning `false` stops the sweep
@@ -167,7 +133,7 @@ pub fn autopick_ttl(
 
         let mut all_ok = true;
         for domain in &domains {
-            let ok = curl_tls_ok(domain);
+            let ok = tls_ok(domain);
             if !ok {
                 all_ok = false;
             }

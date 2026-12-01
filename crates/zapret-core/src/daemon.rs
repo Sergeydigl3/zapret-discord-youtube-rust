@@ -170,27 +170,7 @@ impl LaunchPlan {
         // Set CAP_NET_ADMIN on the binary so it can use nfqueue without root.
         outcome.setcap_failed = !crate::process::set_cap(&self.binary);
 
-        // Capture the daemon output to a temp file so it can be shown once the
-        // process has had a moment to say something.
-        if let Some(parent) = capture.parent() {
-            let _ = fs::create_dir_all(parent);
-        }
-        let output_file =
-            fs::File::create(capture).map_err(|e| LaunchError::CaptureFile(capture.to_path_buf(), e.to_string()))?;
-        let err_dup = output_file
-            .try_clone()
-            .map_err(|e| LaunchError::CaptureFile(capture.to_path_buf(), e.to_string()))?;
-
-        let child = Command::new(&self.binary)
-            .args(&self.args)
-            .current_dir(&self.work_dir)
-            .stdin(Stdio::null())
-            .stdout(output_file)
-            .stderr(err_dup)
-            .spawn()
-            .map_err(|e| LaunchError::Spawn(e.to_string()))?;
-
-        adopt(child);
+        self.spawn_captured(capture)?;
 
         // Wait briefly for the startup output before reading it back.
         thread::sleep(Duration::from_millis(300));
@@ -235,6 +215,16 @@ impl LaunchPlan {
 
         let _ = crate::process::set_cap(&self.binary);
 
+        self.spawn_captured(capture)?;
+
+        Ok(LaunchOutcome {
+            command: self.command(),
+            ..Default::default()
+        })
+    }
+
+    /// Spawn and adopt the daemon, directing both output streams to `capture`.
+    fn spawn_captured(&self, capture: &Path) -> Result<(), LaunchError> {
         if let Some(parent) = capture.parent() {
             let _ = fs::create_dir_all(parent);
         }
@@ -255,10 +245,7 @@ impl LaunchPlan {
 
         adopt(child);
 
-        Ok(LaunchOutcome {
-            command: self.command(),
-            ..Default::default()
-        })
+        Ok(())
     }
 
     /// Push this plan's port ranges into the firewall.
@@ -315,10 +302,11 @@ pub fn is_running() -> bool {
 
 /// Stop the daemon this program started, through its handle.
 fn stop_daemon() {
-    if let Ok(mut guard) = DAEMON.lock() {
-        if let Some(daemon) = guard.as_mut() {
-            daemon.stop();
-        }
+    let Ok(mut guard) = DAEMON.lock() else {
+        return;
+    };
+    if let Some(daemon) = guard.as_mut() {
+        daemon.stop();
     }
 }
 

@@ -11,93 +11,46 @@ use crate::state::screens::ActiveScreen;
 use crate::state::AppState;
 
 pub fn activate(app: &mut AppState) {
-    let mgr_opt = service::get_detected_manager();
-
-    if let Some(mgr) = mgr_opt {
-        let mut action_taken = true;
-        let res = if !app.service_installed {
-            match app.service_menu_index {
-                0 => {
-                    if !app.check_dependencies() {
-                        action_taken = false;
-                        Ok(())
-                    } else {
-                        let exe_path = std::env::current_exe().map_err(|e| e.to_string());
-                        match exe_path {
-                            Ok(p) => {
-                                let config_path = paths::config_path();
-                                let cache_dir = paths::cache_dir();
-                                mgr.install(&p, &config_path, &cache_dir).and_then(|_| mgr.start())
-                            }
-                            Err(e) => Err(e),
-                        }
-                    }
-                }
-                1 => {
-                    app.active_screen = ActiveScreen::Main;
-                    app.status_message = None;
-                    action_taken = false;
-                    Ok(())
-                }
-                _ => {
-                    action_taken = false;
-                    Ok(())
-                }
-            }
-        } else if app.service_active {
-            match app.service_menu_index {
-                0 => mgr.stop(),
-                1 => {
-                    if !app.check_dependencies() {
-                        action_taken = false;
-                        Ok(())
-                    } else {
-                        mgr.restart()
-                    }
-                }
-                2 => mgr.uninstall(),
-                3 => {
-                    app.active_screen = ActiveScreen::Main;
-                    app.status_message = None;
-                    action_taken = false;
-                    Ok(())
-                }
-                _ => {
-                    action_taken = false;
-                    Ok(())
-                }
-            }
-        } else {
-            match app.service_menu_index {
-                0 => mgr.start(),
-                1 => mgr.uninstall(),
-                2 => {
-                    app.active_screen = ActiveScreen::Main;
-                    app.status_message = None;
-                    action_taken = false;
-                    Ok(())
-                }
-                _ => {
-                    action_taken = false;
-                    Ok(())
-                }
-            }
-        };
-
-        if action_taken {
-            match res {
-                Ok(_) => {
-                    app.refresh_service_status();
-                    app.service_menu_index = 0;
-                    app.status_message = Some(rust_i18n::t!("msg_op_ok").into_owned());
-                }
-                Err(e) => {
-                    app.refresh_service_status();
-                    app.show_error(e);
-                }
-            }
-        }
-    } else {
+    let Some(mgr) = service::get_detected_manager() else {
         app.status_message = Some(rust_i18n::t!("msg_err_init").into_owned());
+        return;
+    };
+
+    let result = match (app.service_installed, app.service_active, app.service_menu_index) {
+        (false, _, 0) => {
+            if !app.check_dependencies() {
+                return;
+            }
+            std::env::current_exe().map_err(|e| e.to_string()).and_then(|exe_path| {
+                let config_path = paths::config_path();
+                let cache_dir = paths::cache_dir();
+                mgr.install(&exe_path, &config_path, &cache_dir)
+                    .and_then(|_| mgr.start())
+            })
+        }
+        (true, true, 0) => mgr.stop(),
+        (true, true, 1) => {
+            if !app.check_dependencies() {
+                return;
+            }
+            mgr.restart()
+        }
+        (true, false, 0) => mgr.start(),
+        (true, true, 2) | (true, false, 1) => mgr.uninstall(),
+        (false, _, 1) | (true, true, 3) | (true, false, 2) => {
+            app.active_screen = ActiveScreen::Main;
+            app.status_message = None;
+            return;
+        }
+        _ => return,
+    };
+
+    app.refresh_service_status();
+    match result {
+        Ok(()) => {
+            app.service_menu_index = 0;
+            app.status_message = Some(rust_i18n::t!("msg_op_ok").into_owned());
+        }
+        Err(e) => app.show_error(e),
     }
 }

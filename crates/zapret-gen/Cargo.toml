@@ -1,0 +1,8 @@
+[package]
+name = "zapret-gen"
+version = "1.0.0"
+edition = "2021"
+license = "MIT"
+description = "The zapret generation table: one owner for every datum that differs between winws/nfqws and winws2/nfqws2. A dependency-free leaf: it talks to no OS, downloads nothing, parses nothing and prints nothing."
+
+[dependencies]

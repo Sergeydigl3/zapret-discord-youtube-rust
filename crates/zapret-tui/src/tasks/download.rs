@@ -13,29 +13,22 @@ use crate::state::{ActiveScreen, AppState, VersionTarget};
 /// Resolve the version selector chosen in the submenu into the string
 /// `install_dependencies` expects.
 ///
-/// `nfqws` maps the recommended entry to a pinned tag, while strategies use the
-/// symbolic `recommended`; the two flows deliberately do not share one mapping.
+/// The symbolic `recommended` is understood by both downloaders, so the
+/// generation-specific pinned tag is left to `zapret_fetch` rather than
+/// hard-coded here.
 pub fn nfqws_version(app: &AppState) -> String {
-    let nfqws_target_string;
     match &app.nfqws_target {
-        VersionTarget::Recommended => zapret_fetch::ZAPRET_REC_VER.to_string(),
+        VersionTarget::Recommended => "recommended".to_string(),
         VersionTarget::Latest => "latest".to_string(),
-        VersionTarget::Tag(t) => {
-            nfqws_target_string = t.clone();
-            nfqws_target_string
-        }
+        VersionTarget::Tag(t) => t.clone(),
     }
 }
 
 pub fn strategies_version(app: &AppState) -> String {
-    let strat_target_string;
     match &app.strat_target {
         VersionTarget::Recommended => "recommended".to_string(),
         VersionTarget::Latest => "latest".to_string(),
-        VersionTarget::Tag(t) => {
-            strat_target_string = t.clone();
-            strat_target_string
-        }
+        VersionTarget::Tag(t) => t.clone(),
     }
 }
 
@@ -45,18 +38,20 @@ pub fn download_zapret(
     rx: &Receiver<Event>,
 ) -> Result<(), io::Error> {
     let nfqws_ver = nfqws_version(app);
+    let gen = app.nfqws_gen;
 
     let res = run_download(terminal, rx, || {
-        zapret_fetch::install_dependencies(&zapret_wrapper::install_targets(), &nfqws_ver, "skip")
+        zapret_fetch::install_dependencies(&zapret_wrapper::install_targets(), gen, &nfqws_ver, "skip")
     })?;
 
     if let Err(e) = res {
         app.show_error(e.to_string());
-    } else {
-        app.status_message = Some(rust_i18n::t!("msg_dl_zapret_ok").into_owned());
-        app.active_screen = ActiveScreen::DownloadZapretSubmenu;
-        app.refresh_dep_status();
+        return Ok(());
     }
+
+    app.status_message = Some(rust_i18n::t!("msg_dl_zapret_ok").into_owned());
+    app.active_screen = ActiveScreen::DownloadZapretSubmenu;
+    app.refresh_dep_status();
     Ok(())
 }
 
@@ -66,19 +61,21 @@ pub fn download_strategies(
     rx: &Receiver<Event>,
 ) -> Result<(), io::Error> {
     let strat_ver = strategies_version(app);
+    let gen = app.strat_gen;
 
     let res = run_download(terminal, rx, || {
-        zapret_fetch::install_dependencies(&zapret_wrapper::install_targets(), "skip", &strat_ver)
+        zapret_fetch::install_dependencies(&zapret_wrapper::install_targets(), gen, "skip", &strat_ver)
     })?;
 
     if let Err(e) = res {
         app.show_error(e.to_string());
-    } else {
-        app.status_message = Some(rust_i18n::t!("msg_dl_strat_ok").into_owned());
-        app.strategies = strategy::get_strategies();
-        app.active_screen = ActiveScreen::DownloadStrategiesSubmenu;
-        app.refresh_dep_status();
+        return Ok(());
     }
+
+    app.status_message = Some(rust_i18n::t!("msg_dl_strat_ok").into_owned());
+    app.strategies = strategy::get_strategies();
+    app.active_screen = ActiveScreen::DownloadStrategiesSubmenu;
+    app.refresh_dep_status();
     Ok(())
 }
 
@@ -87,21 +84,22 @@ pub fn download_defaults(
     terminal: &mut Terminal<CrosstermBackend<io::Stdout>>,
     rx: &Receiver<Event>,
 ) -> Result<(), io::Error> {
+    // The one-stop install is the v2 line: fresh machines should not start on
+    // the legacy v1. Download the v1 runtime from its own downloader instead.
+    let gen = zapret_gen::Generation::V2;
+
     let res = run_download(terminal, rx, || {
-        zapret_fetch::install_dependencies(
-            &zapret_wrapper::install_targets(),
-            zapret_fetch::ZAPRET_REC_VER,
-            "recommended",
-        )
+        zapret_fetch::install_dependencies(&zapret_wrapper::install_targets(), gen, "recommended", "recommended")
     })?;
 
     if let Err(e) = res {
         app.show_error(e.to_string());
-    } else {
-        app.status_message = Some(rust_i18n::t!("msg_dl_all_ok").into_owned());
-        app.strategies = strategy::get_strategies();
-        app.active_screen = ActiveScreen::DownloadDepsSubmenu;
-        app.refresh_dep_status();
+        return Ok(());
     }
+
+    app.status_message = Some(rust_i18n::t!("msg_dl_all_ok").into_owned());
+    app.strategies = strategy::get_strategies();
+    app.active_screen = ActiveScreen::DownloadDepsSubmenu;
+    app.refresh_dep_status();
     Ok(())
 }

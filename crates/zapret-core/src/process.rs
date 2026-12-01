@@ -13,14 +13,7 @@
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-/// Image name of the zapret daemon on this platform.
-pub fn daemon_image() -> &'static str {
-    if cfg!(target_os = "windows") {
-        "winws.exe"
-    } else {
-        "nfqws"
-    }
-}
+use zapret_gen::Generation;
 
 /// Full image name for a process, as the platform spells it.
 ///
@@ -58,8 +51,11 @@ pub fn is_process_running(image: &str) -> bool {
 }
 
 /// True when a zapret daemon is already running.
+///
+/// Either generation counts: the nfqueue is shared between them, so a live
+/// v2 daemon blocks a v1 run just as well as the other way around.
 pub fn is_daemon_running() -> bool {
-    is_process_running(daemon_image())
+    Generation::ALL.iter().any(|gen| is_process_running(gen.daemon_image()))
 }
 
 /// Force-kill every process with this image name, including its children.
@@ -91,7 +87,9 @@ pub fn kill_process(image: &str) -> bool {
 /// that have no handle anywhere: a daemon left over from an earlier run, one
 /// started by hand, one belonging to a managed service.
 pub fn kill_stale_zapret() {
-    let _ = kill_process(daemon_image());
+    for gen in Generation::ALL {
+        let _ = kill_process(gen.daemon_image());
+    }
 }
 
 /// Grant `CAP_NET_ADMIN` to the daemon binary so it can use nfqueue.

@@ -24,14 +24,12 @@ pub(crate) fn unpack_zip(tmp_zip: &Path, target_dir: &Path) -> Result<(), String
 
     for i in 0..archive.len() {
         let mut file = archive.by_index(i).unwrap();
-        let outpath = match file.enclosed_name() {
-            Some(path) => {
-                let mut components = path.components();
-                components.next(); // Skip root folder
-                components.as_path().to_owned()
-            }
-            None => continue,
+        let Some(path) = file.enclosed_name() else {
+            continue;
         };
+        let mut components = path.components();
+        components.next(); // Skip root folder
+        let outpath = components.as_path();
 
         if outpath.as_os_str().is_empty() {
             continue;
@@ -39,25 +37,22 @@ pub(crate) fn unpack_zip(tmp_zip: &Path, target_dir: &Path) -> Result<(), String
 
         let full_path = target_dir.join(outpath);
 
-        if (*file.name()).ends_with('/') {
+        if file.name().ends_with('/') {
             fs::create_dir_all(&full_path).map_err(|e| format!("{}{}", rust_i18n::t!("err_mkdir"), e))?;
-        } else {
-            if let Some(p) = full_path.parent() {
-                if !p.exists() {
-                    fs::create_dir_all(p).map_err(|e| format!("{}{}", rust_i18n::t!("err_mkdir"), e))?;
-                }
-            }
-            let mut outfile =
-                fs::File::create(&full_path).map_err(|e| format!("{}{}", rust_i18n::t!("err_extract"), e))?;
-            std::io::copy(&mut file, &mut outfile)
-                .map_err(|e| format!("{}{}", rust_i18n::t!("err_copy_content"), e))?;
+            continue;
+        }
 
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                if let Some(mode) = file.unix_mode() {
-                    fs::set_permissions(&full_path, fs::Permissions::from_mode(mode)).ok();
-                }
+        if let Some(parent) = full_path.parent().filter(|parent| !parent.exists()) {
+            fs::create_dir_all(parent).map_err(|e| format!("{}{}", rust_i18n::t!("err_mkdir"), e))?;
+        }
+        let mut outfile = fs::File::create(&full_path).map_err(|e| format!("{}{}", rust_i18n::t!("err_extract"), e))?;
+        std::io::copy(&mut file, &mut outfile).map_err(|e| format!("{}{}", rust_i18n::t!("err_copy_content"), e))?;
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            if let Some(mode) = file.unix_mode() {
+                fs::set_permissions(&full_path, fs::Permissions::from_mode(mode)).ok();
             }
         }
     }

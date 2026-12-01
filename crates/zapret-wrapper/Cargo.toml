@@ -8,9 +8,12 @@ description = "Framing of zapret-rust: everything that knows what a zapret strat
 [dependencies]
 zapret-core = { path = "../zapret-core" }
 zapret-fetch = { path = "../zapret-fetch" }
-nix = { version = "0.27", features = ["signal", "user"] }
+zapret-gen = { path = "../zapret-gen" }
+nix = { version = "0.27", features = ["signal", "user", "fs"] }
 regex = "1.10.2"
 rust-i18n = "4.1.0"
+ureq = "2.12.1"
+bzip2 = "0.6"
 aes = "0.8"
 aes-gcm = "0.10"
 hmac = "0.12"

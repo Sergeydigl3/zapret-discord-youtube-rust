@@ -1,6 +1,6 @@
 # Architecture
 
-`zapret-rust` is a single binary split into five packages. The split exists so
+`zapret-rust` is a single binary split into six packages. The split exists so
 that the compiler, not a code review, keeps the boundaries intact.
 
 ```
@@ -10,6 +10,7 @@ zapret-core (lib)   crates/zapret-core/    the launch kernel
 zapret-wrapper(lib) crates/zapret-wrapper/ everything zapret-shaped
 zapret-fetch (lib)  crates/zapret-fetch/   downloading dependencies
 zapret-tui  (lib)   crates/zapret-tui/     the interface
+zapret-gen  (lib)   crates/zapret-gen/     the generation table
 ```
 
 Dependencies point in one direction only:
@@ -18,10 +19,15 @@ Dependencies point in one direction only:
 zapret-tui ──▶ zapret-wrapper ──▶ zapret-core
      │                  │
      └──────────────────┴──────▶ zapret-fetch
+          (all of them) ───────▶ zapret-gen
 ```
 
 `zapret-fetch` depends on neither `zapret-core` nor `zapret-wrapper`: it is handed
-an `InstallTargets` and puts files on disk. Nothing depends on the binary.
+an `InstallTargets` and puts files on disk. `zapret-gen` is a leaf with no
+dependencies at all — the download side and the strategy side sit on opposite
+sides of the `LaunchPlan` seam and must not know about each other, and the only
+way to share one table across the seam is a crate both of them may depend on.
+Nothing depends on the binary.
 
 ## The seam: `LaunchPlan`
 
@@ -82,6 +88,32 @@ knowing:
    `run::queue_in_use`) exists for the one question a handle cannot answer: is
    somebody *else* — a managed service, a binary started by hand, a leftover of
    an earlier run — holding the queue.
+7. **A generation difference is a generation module.** The two zapret
+   generations (`winws`/`nfqws` and `winws2`/`nfqws2`) differ in names, download
+   endpoints, archive layout, strategy formats and command-line dialects. Every
+   fact that differs lives once, in `zapret_gen::Generation`; every *behaviour*
+   that differs lives in a generation module — `strategy::parser::{v1,v2}`,
+   `strategy::args::{v1,v2}`. Common code asks the generation a question or
+   dispatches to a generation module once; `if gen == V2` in common code outside
+   those dispatch points is forbidden, the same way rule 5 forbids a platform
+   decision at a call site.
+
+## The generation seam: `Generation`
+
+`zapret-gen` is a dependency-free leaf holding the generation table: image names,
+repositories, pinned versions, archive and release URLs, whether the lua runtime
+is required. It is a crate rather than a module because the two sides of the
+`LaunchPlan` seam must speak the same generation without touching each other:
+`zapret-fetch` downloads a generation's runtime, `zapret-wrapper` parses a
+generation's strategies, and `zapret-core` kills a generation's process images.
+
+The strategy side goes further than the table. Parsing and argument assembly are
+split by generation: `strategy::parser::{mod,v1,v2}` normalizes a `.bat`, detects
+which format it is, and hands the text to the matching module; `strategy::args`
+owns the one group loop and defers head, token rewrite and TTL policy to
+`args::{v1,v2}` through a per-generation implementation. The common code knows
+the shape of a strategy; it knows nothing about the formats. A new v2 quirk is
+fixed in `v2.rs`, not by adding a branch to shared code.
 
 ## Layers of `zapret-core`
 
@@ -95,7 +127,7 @@ L0  error             the error contract in one place
 |---|---|
 | `error` | The `ZResult` alias |
 | `firewall` | The `FirewallBackend` trait, the nftables/iptables backends and the WinDivert stub |
-| `process` | A process *by name*, for the ones this program does not own: the daemon image (`winws.exe` / `nfqws`), killing leftovers, and asking whether somebody else's daemon runs. The one it started itself is a child handle in `daemon` |
+| `process` | A process *by name*, for the ones this program does not own: killing and listing the daemon images of both generations (their names come from `zapret_gen`), and asking whether somebody else's daemon runs. The one it started itself is a child handle in `daemon` |
 | `daemon` | `LaunchPlan`, `LaunchError`, `LaunchOutcome`, and the child handle of the daemon it started — the single source of truth for "is zapret running" and the only way it is stopped |
 
 `firewall` carries a `build.rs` that generates `firewall/backends/_backends.rs`
@@ -109,7 +141,7 @@ generator and the backends must not be separated.
 L4  autotune            the auto-tuning sweep, probes included
 L3  run, plan, service, diagnose   actions: running, installing a service, logging
 L2  lists, strategy     how zapret describes the network on disk
-L1  config, defender, domains, fakes, platform   configuration and OS access
+L1  config, defender, discord, domains, fakes, platform   configuration and OS access
 L0  paths               every path in the program
 ```
 
@@ -121,8 +153,9 @@ L0  paths               every path in the program
 | `domains` | The domain list files. Shared by autotune and the TTL sweep, which is what keeps those two from forming a cycle |
 | `fakes` | The `.bin` payloads a strategy references, and which one is active |
 | `defender` | The Windows Defender exclusion (Windows only) |
+| `discord` | The Discord desktop-app fix: dropping the pinned, checksum-verified `libopenh264` into the asset cache of every Discord profile on the machine — snap, Flatpak and native, in every user's home — when its CDN download fails (Linux only) |
 | `lists` | The list files (`ipset-all.txt` and friends): the directory, the available modes, applying one, and the user lists a run expects to exist |
-| `strategy` | `.bat` parsing, the bundled strategies, discovery of what is on disk, name resolution, and the `.bat` to argv conversion in `strategy::args` |
+| `strategy` | `.bat` parsing, the bundled strategies, discovery of what is on disk, name resolution, and the `.bat` to argv conversion in `strategy::args`. `parser/` and `args/` are sub-zones: shared code plus one `v1.rs` / `v2.rs` per generation, and the common code knows nothing about the differences |
 | `plan` | `RunRequest` and its resolution into a `LaunchPlan` |
 | `run` | Running a request: console output and the launch log |
 | `service` | One `ServiceManager` per init system. The managers are dumb: they write a unit and shell out |
@@ -163,15 +196,31 @@ Both exist on disk and both are reachable through `paths`:
 - `paths::bin_runtime_dir()` — `<cache>/bin`, where `nfqws` / `winws.exe` is installed.
 - `paths::bin_assets_dir()` — `<repo>/bin`, the `.bin` payload files a strategy refers to.
 
-### `--cache-dir` and the list files
+### Where the cache lives
 
-`paths::repo_dir()` and `paths::exe_relative_lists_dir()` are deliberately
-different. The first honours `ZAPRET_CACHE_DIR`; the second resolves relative to
-the executable only, which is what the list editor and the ipset modes use. So
-`--cache-dir` does not reach the lists. That is the current behaviour, kept as
-is; the two names exist so the difference is visible instead of accidental.
-Making `exe_relative_lists_dir()` delegate to `repo_dir()` is a one-line change
-and belongs in its own `fix(paths)` commit.
+`paths::cache_dir()` defaults to `/var/cache/zapret` on unix and
+`<exe dir>/zaprust_cache` on Windows; `ZAPRET_CACHE_DIR` and `--cache-dir`
+override it everywhere.
+
+Remember what that daemon is, really: it is launched as the root user (uid 0)
+but it does not hold root's powers. `nfqws` reopens its hostlists *after*
+dropping privileges, and the uid change resets the process's capabilities —
+`CAP_DAC_OVERRIDE` included. A capability-less uid 0 obeys plain file
+permissions like any other foreign uid, so every directory on the path to the
+cache must be traversable by it. A home directory is `700`, hence the system
+path on unix: `/var/cache/zapret` is reachable by a daemon that is nominally
+root and practically powerless. Any `--cache-dir` the user picks has to satisfy
+the same rule. Deleting the cache directory is the only reset the program has:
+no uninstaller, no saved state anywhere else.
+
+### `--cache-dir` reaches everything
+
+There is one resolver for the list files: `paths::lists_dir()`, which is
+`repo_lists_dir()` — the very directory the daemon works in. The list editor and
+the ipset modes therefore read and write exactly what zapret reads, and
+`--cache-dir` moves them all together. The old exe-relative resolver was a
+dev-era artefact: with a system-wide cache it sent the editor to a directory
+that no longer exists.
 
 ## The TUI
 
@@ -195,13 +244,17 @@ session then runs tasks::<job>.
 | `state` | `AppState` — data, the refreshes, and the screens in `state::screens` |
 | `state::actions` | One handler per screen. `actions/mod.rs` only routes |
 | `menus` | The rows each screen draws. No logic |
-| `tasks` | The jobs that hand the terminal to a child program: downloads and the editor |
+| `tasks` | The jobs that hand the terminal over: downloads, the editor, the Discord H.264 repair (Linux) |
 | `editor` | Choosing an editor from `$EDITOR` and falling back |
 
-The TUI depends on all three libraries: `zapret-core` for the firewall backend
+The TUI depends on all four libraries: `zapret-core` for the firewall backend
 it lets the user pick, `zapret-wrapper` for everything else, `zapret-fetch` for
-the downloads. The only thing it takes from `zapret-core` is `firewall`; if a
-second `zapret-core` import appears, the code probably belongs in the wrapper.
+the downloads, `zapret-gen` for the generation labels it shows. The only thing
+it takes from `zapret-core` is `firewall`; if a second `zapret-core` import
+appears, the code probably belongs in the wrapper. The download menus read
+their generation data from `Generation` methods, never from an inline table — a
+menu is rows and display, and the two values `"v1"`/`"v2"` from
+`gen.as_str()` are the only place a generation name may be spelled.
 
 Adding a screen means four edits: a variant in `state::screens`, a handler in
 `state::actions`, a render branch in `draw`, and a menu module. A screen that is

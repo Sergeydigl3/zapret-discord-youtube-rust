@@ -39,32 +39,27 @@ fn bin_dir() -> PathBuf {
 }
 
 pub fn scan_bin_dir() -> Vec<FakeFile> {
-    let dir = bin_dir();
+    let Ok(entries) = fs::read_dir(bin_dir()) else {
+        return Vec::new();
+    };
     let mut files = Vec::new();
 
-    if let Ok(entries) = fs::read_dir(&dir) {
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if !path.is_file() {
-                continue;
-            }
-            let name = match path.file_name().and_then(|n| n.to_str()) {
-                Some(n) => n.to_string(),
-                None => continue,
-            };
-            if !name.ends_with(".bin") {
-                continue;
-            }
-            if name.starts_with("ACTIVE_") {
-                continue;
-            }
-            let display_name = name.trim_end_matches(".bin").to_string();
-            files.push(FakeFile {
-                display_name,
-                filename: name,
-                path,
-            });
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
         }
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        if !name.ends_with(".bin") || name.starts_with("ACTIVE_") {
+            continue;
+        }
+        files.push(FakeFile {
+            display_name: name.trim_end_matches(".bin").to_string(),
+            filename: name.to_string(),
+            path,
+        });
     }
 
     files.sort_by(|a, b| a.display_name.cmp(&b.display_name));
@@ -76,35 +71,33 @@ pub fn load_fakes_state() -> FakesState {
     let available = scan_bin_dir();
     let (discord_source, game_source) = crate::config::load_active_fakes();
 
-    let discord_active = if !discord_source.is_empty() {
+    let active_name = |source: &str| {
         available
             .iter()
-            .find(|f| f.filename == discord_source)
+            .find(|f| f.filename == source)
             .map(|f| f.display_name.clone())
-    } else {
-        None
     };
-
-    let game_active = if !game_source.is_empty() {
-        available
-            .iter()
-            .find(|f| f.filename == game_source)
-            .map(|f| f.display_name.clone())
-    } else {
-        None
-    };
-
     FakesState {
-        discord_active,
-        game_active,
+        discord_active: active_name(&discord_source),
+        game_active: active_name(&game_source),
         available,
         bin_dir: dir,
     }
 }
 
-pub fn replace_active_fake(state: &FakesState, target: &FakeTarget, source: &FakeFile) -> Result<(), String> {
+/// Copy the chosen payload over the active one.
+///
+/// The configuration update is deliberately separate: the TUI writes the
+/// default `conf.env`, while the CLI may have been pointed at another file with
+/// `--config`. [`replace_active_fake`] is the default-file convenience wrapper.
+pub fn apply_active_fake(state: &FakesState, target: &FakeTarget, source: &FakeFile) -> Result<(), String> {
     let dest = state.bin_dir.join(target.active_filename());
     fs::copy(&source.path, &dest).map_err(|e| format!("{}: {}", source.filename, e))?;
+    Ok(())
+}
+
+pub fn replace_active_fake(state: &FakesState, target: &FakeTarget, source: &FakeFile) -> Result<(), String> {
+    apply_active_fake(state, target, source)?;
 
     let (mut discord, mut game) = crate::config::load_active_fakes();
     match target {

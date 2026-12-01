@@ -23,7 +23,8 @@ pub fn is_available() -> bool {
 }
 
 fn parse_ports(ports: &str) -> Vec<Value> {
-    ports.split(',')
+    ports
+        .split(',')
         .map(|p| {
             let p = p.trim();
             if let Some((lo, hi)) = p.split_once('-') {
@@ -69,26 +70,26 @@ impl FirewallBackend for NftablesBackend {
 
         let current_ruleset = get_current_ruleset().map_err(|e| format!("Failed to get current ruleset: {:?}", e))?;
 
-        if has_object(&current_ruleset, NFT_TABLE) {
-            let mut cmds = vec![
-                json!({ "flush": { "chain": { "family": "inet", "table": NFT_TABLE, "name": NFT_CHAIN_POST } } }),
-                json!({ "flush": { "chain": { "family": "inet", "table": NFT_TABLE, "name": NFT_CHAIN_PRE } } }),
-                json!({ "delete": { "chain": { "family": "inet", "table": NFT_TABLE, "name": NFT_CHAIN_POST } } }),
-                json!({ "delete": { "chain": { "family": "inet", "table": NFT_TABLE, "name": NFT_CHAIN_PRE } } }),
-                json!({ "delete": { "table": { "family": "inet", "name": NFT_TABLE } } }),
-            ];
-
-            if has_object(&current_ruleset, NFT_TABLE_NAT) {
-                cmds.push(json!({ "delete": { "table": { "family": "ip", "name": NFT_TABLE_NAT } } }));
-            }
-
-            let clear_payload = json!({ "nftables": cmds });
-
-            let n = serde_json::from_value::<Nftables>(clear_payload).map_err(|e| e.to_string())?;
-            apply_ruleset(&n).map_err(|e| format!("Failed to apply ruleset during clear: {:?}", e))?;
+        if !has_object(&current_ruleset, NFT_TABLE) {
+            return Ok(());
         }
 
-        Ok(())
+        let mut cmds = vec![
+            json!({ "flush": { "chain": { "family": "inet", "table": NFT_TABLE, "name": NFT_CHAIN_POST } } }),
+            json!({ "flush": { "chain": { "family": "inet", "table": NFT_TABLE, "name": NFT_CHAIN_PRE } } }),
+            json!({ "delete": { "chain": { "family": "inet", "table": NFT_TABLE, "name": NFT_CHAIN_POST } } }),
+            json!({ "delete": { "chain": { "family": "inet", "table": NFT_TABLE, "name": NFT_CHAIN_PRE } } }),
+            json!({ "delete": { "table": { "family": "inet", "name": NFT_TABLE } } }),
+        ];
+
+        if has_object(&current_ruleset, NFT_TABLE_NAT) {
+            cmds.push(json!({ "delete": { "table": { "family": "ip", "name": NFT_TABLE_NAT } } }));
+        }
+
+        let clear_payload = json!({ "nftables": cmds });
+
+        let n = serde_json::from_value::<Nftables>(clear_payload).map_err(|e| e.to_string())?;
+        apply_ruleset(&n).map_err(|e| format!("Failed to apply ruleset during clear: {:?}", e))
     }
 
     fn setup(&self, tcp_ports: &str, udp_ports: &str, interface: &str, router: bool) -> Result<(), String> {
@@ -112,11 +113,14 @@ impl FirewallBackend for NftablesBackend {
                 json!({ "match": { "op": "==", "left": { "payload": { "protocol": "tcp", "field": "dport" } }, "right": { "set": parse_ports(tcp_ports) } } }),
                 json!({ "match": { "op": "==", "left": { "ct": { "key": "packets", "dir": "original" } }, "right": { "range": [1, 6] } } }),
                 json!({ "counter": null }),
-                json!({ "queue": { "num": 200, "bypass": true } })
+                json!({ "queue": { "num": 200, "bypass": true } }),
             ];
 
             if !interface.is_empty() && interface != "any" {
-                exprs.insert(0, json!({ "match": { "op": "==", "left": { "meta": { "key": "oifname" } }, "right": interface } }));
+                exprs.insert(
+                    0,
+                    json!({ "match": { "op": "==", "left": { "meta": { "key": "oifname" } }, "right": interface } }),
+                );
             }
 
             rules.push(json!({
@@ -135,7 +139,7 @@ impl FirewallBackend for NftablesBackend {
                 json!({ "match": { "op": "==", "left": { "payload": { "protocol": "tcp", "field": "sport" } }, "right": { "set": parse_ports(tcp_ports) } } }),
                 json!({ "match": { "op": "==", "left": { "ct": { "key": "packets", "dir": "reply" } }, "right": { "range": [1, 3] } } }),
                 json!({ "counter": null }),
-                json!({ "queue": { "num": 200, "bypass": true } })
+                json!({ "queue": { "num": 200, "bypass": true } }),
             ];
 
             rules.push(json!({
@@ -157,11 +161,14 @@ impl FirewallBackend for NftablesBackend {
                 json!({ "match": { "op": "==", "left": { "payload": { "protocol": "udp", "field": "dport" } }, "right": { "set": parse_ports(udp_ports) } } }),
                 json!({ "match": { "op": "==", "left": { "ct": { "key": "packets", "dir": "original" } }, "right": { "range": [1, 6] } } }),
                 json!({ "counter": null }),
-                json!({ "queue": { "num": 200, "bypass": true } })
+                json!({ "queue": { "num": 200, "bypass": true } }),
             ];
 
             if !interface.is_empty() && interface != "any" {
-                exprs.insert(0, json!({ "match": { "op": "==", "left": { "meta": { "key": "oifname" } }, "right": interface } }));
+                exprs.insert(
+                    0,
+                    json!({ "match": { "op": "==", "left": { "meta": { "key": "oifname" } }, "right": interface } }),
+                );
             }
 
             rules.push(json!({

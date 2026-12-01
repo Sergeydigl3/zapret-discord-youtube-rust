@@ -16,7 +16,7 @@
 //! L4  autotune
 //! L3  run, plan, service, diagnose
 //! L2  lists, strategy
-//! L1  config, defender, domains, fakes, platform, router
+//! L1  config, defender, discord, domains, fakes, platform, router
 //! L0  paths
 //! ```
 //!
@@ -28,12 +28,15 @@
 // `crate::_rust_i18n_t`, which only exists at the root.
 rust_i18n::i18n!("../../locales", fallback = "en");
 
+use zapret_gen::Generation;
+
 // L0 — every path in the program. Nothing below this line may exist.
 pub mod paths;
 
 // L1 — configuration, operating system access and the files they own.
 pub mod config;
 pub mod defender;
+pub mod discord;
 pub mod domains;
 pub mod fakes;
 pub mod platform;
@@ -62,7 +65,8 @@ pub mod autotune;
 pub fn install_targets() -> zapret_fetch::InstallTargets {
     zapret_fetch::InstallTargets {
         cache_dir: paths::cache_dir(),
-        runtime_bin_dir: paths::bin_runtime_dir(),
+        runtime_bin_dir: paths::bin_runtime_dir(Generation::V1),
+        runtime_bin_dir2: paths::bin_runtime_dir(Generation::V2),
         // Deliberately not `paths::repo_dir()`: strategies have always been
         // unpacked into `<cache>/<repo name>`, ignoring the REPO_DIR override.
         strategies_dir: paths::cache_dir().join(paths::REPO_DIR_NAME),

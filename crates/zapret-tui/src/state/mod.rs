@@ -7,6 +7,7 @@
 pub mod actions;
 pub mod screens;
 
+use zapret_gen::Generation;
 use zapret_wrapper::autotune::{AutotuneConfig, AutotuneResults};
 use zapret_wrapper::config;
 use zapret_wrapper::domains;
@@ -14,9 +15,9 @@ use zapret_wrapper::fakes::FakesState;
 use zapret_wrapper::lists::IpsetMode;
 
 pub use screens::{
-    ActiveScreen, AutotuneBlockChecksState, AutotuneMenuState, AutotuneProtocolsState, AutotuneReportTab,
-    DownloadDepsMenuState, DownloadSubmenuState, ExtendedMenuState, FakesMenuState, FakesSelectTarget,
-    GamefilterMenuState, History, MainMenuState, TtlMenuState, VersionTarget,
+    ActiveScreen, AutotuneMenuState, AutotuneProtocolsState, AutotuneReportTab, DownloadDepsMenuState,
+    DownloadSubmenuState, ExtendedMenuState, FakesMenuState, FakesSelectTarget, GamefilterMenuState, History,
+    MainMenuState, TtlMenuState, VersionTarget,
 };
 
 #[cfg(target_os = "windows")]
@@ -79,6 +80,10 @@ pub struct AppState {
     pub fakes_select_for: FakesSelectTarget,
     pub nfqws_target: VersionTarget,
     pub strat_target: VersionTarget,
+    /// Which generation the downloaders fetch: a user choice, independent of
+    /// the generation the selected strategy will actually run.
+    pub nfqws_gen: Generation,
+    pub strat_gen: Generation,
 
     pub available_nfqws_tags: Vec<String>,
     pub available_strat_tags: Vec<String>,
@@ -90,6 +95,10 @@ pub struct AppState {
     pub should_download_zapret: bool,
     pub should_download_strategies: bool,
     pub should_download_defaults: bool,
+    /// The Discord H.264 repair asked for on the main menu, Linux-only like the
+    /// repair itself.
+    #[cfg(target_os = "linux")]
+    pub should_fix_discord: bool,
     pub status_message: Option<String>,
 
     pub nfqws_installed: bool,
@@ -111,7 +120,6 @@ pub struct AppState {
     pub autotune_menu: AutotuneMenuState,
     pub autotune_menu_index: usize,
     pub autotune_protocols_menu: AutotuneProtocolsState,
-    pub autotune_block_checks_menu: AutotuneBlockChecksState,
     pub autotune_preset_index: usize,
     pub autotune_strat_index: usize,
     pub autotune_results_index: usize,
@@ -190,6 +198,9 @@ impl AppState {
             .position(|m| m == &current_ipset_mode)
             .unwrap_or(0);
 
+        let mut autotune_config = AutotuneConfig::default();
+        autotune_config.strategy_indices = (0..strategies.len()).collect();
+
         let mut app = Self {
             #[cfg(target_os = "linux")]
             interfaces,
@@ -229,6 +240,8 @@ impl AppState {
             fakes_select_for: FakesSelectTarget::DiscordUdp,
             nfqws_target: VersionTarget::Recommended,
             strat_target: VersionTarget::Recommended,
+            nfqws_gen: zapret_wrapper::paths::default_generation(),
+            strat_gen: zapret_wrapper::paths::default_generation(),
 
             available_nfqws_tags: Vec::new(),
             available_strat_tags: Vec::new(),
@@ -240,6 +253,8 @@ impl AppState {
             should_download_zapret: false,
             should_download_strategies: false,
             should_download_defaults: false,
+            #[cfg(target_os = "linux")]
+            should_fix_discord: false,
             status_message: None,
 
             nfqws_installed: zapret_wrapper::paths::nfqws_installed(),
@@ -255,13 +270,12 @@ impl AppState {
             domain_files,
             domain_files_index: 0,
 
-            autotune_config: AutotuneConfig::default(),
+            autotune_config,
             autotune_results: None,
             has_autotune_results_file: zapret_wrapper::autotune::load_results_file().is_some(),
             autotune_menu: AutotuneMenuState::PresetSelection,
             autotune_menu_index: 0,
             autotune_protocols_menu: AutotuneProtocolsState::Http,
-            autotune_block_checks_menu: AutotuneBlockChecksState::DnsSpoof,
             autotune_preset_index: 0,
             autotune_strat_index: 0,
             autotune_results_index: 0,
@@ -383,19 +397,14 @@ impl AppState {
 
     pub fn check_dependencies(&mut self) -> bool {
         self.refresh_dep_status();
-        if !self.nfqws_installed || !self.strategies_installed {
-            let msg = if !self.nfqws_installed && !self.strategies_installed {
-                rust_i18n::t!("msg_err_both_missing").into_owned()
-            } else if !self.nfqws_installed {
-                rust_i18n::t!("msg_err_nfqws_missing").into_owned()
-            } else {
-                rust_i18n::t!("msg_err_strat_missing").into_owned()
-            };
-            self.show_error(msg);
-            false
-        } else {
-            true
-        }
+        let msg = match (self.nfqws_installed, self.strategies_installed) {
+            (true, true) => return true,
+            (false, false) => rust_i18n::t!("msg_err_both_missing").into_owned(),
+            (false, true) => rust_i18n::t!("msg_err_nfqws_missing").into_owned(),
+            (true, false) => rust_i18n::t!("msg_err_strat_missing").into_owned(),
+        };
+        self.show_error(msg);
+        false
     }
 
     /// The interface the rules should be bound to.
@@ -408,11 +417,5 @@ impl AppState {
             .get(self.selected_interface)
             .map(|s| s.as_str())
             .unwrap_or("any")
-    }
-
-    pub(crate) fn toggle_block_check(&mut self, index: usize) {
-        let mut bc = self.autotune_config.block_checks.clone();
-        bc.set(index, !bc.get(index));
-        self.autotune_config.block_checks = bc;
     }
 }

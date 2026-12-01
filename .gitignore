@@ -24,3 +24,6 @@ Thumbs.db
 
 # Locales compiled
 locales/generated/
+
+# Scratch: local probes, sample archives, throwaway CARGO_HOME, etc.
+.scratch/

@@ -95,21 +95,27 @@ pub fn end_external_output(
     Ok(())
 }
 
-/// Hand the terminal to an external program, report the outcome, and take the
-/// terminal back once the user presses a key.
-pub fn run_download(
+/// Hand the terminal to work that prints its own progress, report the outcome,
+/// and take the terminal back once the user presses a key.
+///
+/// `ok_msg` is the line printed when the work succeeded, `fail_prefix` the one
+/// the error is appended to. A caller whose work already says everything it
+/// needs to say hands in [`msg_dl_key`](rust_i18n::t) and nothing else.
+pub fn run_console(
     terminal: &mut Terminal<CrosstermBackend<io::Stdout>>,
     rx: &Receiver<Event>,
-    download: impl FnOnce() -> Result<(), String>,
+    work: impl FnOnce() -> Result<(), String>,
+    ok_msg: &str,
+    fail_prefix: &str,
 ) -> Result<Result<(), String>, io::Error> {
     begin_external_output(terminal)?;
 
-    let res = download();
+    let res = work();
 
     match &res {
-        Ok(_) => println!("{}", rust_i18n::t!("msg_dl_ok")),
+        Ok(_) => println!("{}", ok_msg),
         Err(err_msg) => {
-            println!("{}{}", rust_i18n::t!("msg_dl_fail"), err_msg);
+            println!("{}{}", fail_prefix, err_msg);
             println!("{}", rust_i18n::t!("msg_dl_key"));
         }
     }
@@ -118,4 +124,20 @@ pub fn run_download(
     end_external_output(terminal, rx)?;
 
     Ok(res)
+}
+
+/// Hand the terminal to a downloader, report the outcome, and take the terminal
+/// back once the user presses a key.
+pub fn run_download(
+    terminal: &mut Terminal<CrosstermBackend<io::Stdout>>,
+    rx: &Receiver<Event>,
+    download: impl FnOnce() -> Result<(), String>,
+) -> Result<Result<(), String>, io::Error> {
+    run_console(
+        terminal,
+        rx,
+        download,
+        &rust_i18n::t!("msg_dl_ok"),
+        &rust_i18n::t!("msg_dl_fail"),
+    )
 }

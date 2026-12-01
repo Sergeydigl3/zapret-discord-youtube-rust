@@ -1,11 +1,11 @@
 //! List files shipped with the strategies repository.
 //!
-//! The directory is resolved by [`crate::paths::exe_relative_lists_dir`], which
-//! deliberately ignores `ZAPRET_CACHE_DIR`. See the note there before "fixing"
-//! that: it is the current behaviour, kept as is by the restructuring.
+//! The directory is resolved by [`crate::paths::lists_dir`] — the same `lists`
+//! directory the daemon loads its hostlists from — so what the editor shows and
+//! what zapret reads can never diverge.
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 #[derive(PartialEq, Clone, Copy, Debug)]
 pub enum IpsetMode {
@@ -13,6 +13,23 @@ pub enum IpsetMode {
     Any,
     Loaded,
     Custom,
+}
+
+impl IpsetMode {
+    /// Every mode, in the order the CLI and the menu document them.
+    pub fn all() -> &'static [Self] {
+        &[Self::None, Self::Any, Self::Loaded, Self::Custom]
+    }
+
+    /// The stable keyword accepted by `--set-ipset-mode`.
+    pub fn keyword(&self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Any => "any",
+            Self::Loaded => "loaded",
+            Self::Custom => "custom",
+        }
+    }
 }
 
 impl std::fmt::Display for IpsetMode {
@@ -28,7 +45,7 @@ impl std::fmt::Display for IpsetMode {
 }
 
 pub fn get_ipset_dir() -> PathBuf {
-    crate::paths::exe_relative_lists_dir()
+    crate::paths::lists_dir()
 }
 
 /// Create the three user list files the original shell scripts create empty
@@ -64,38 +81,20 @@ pub fn get_ipset_custom_path() -> PathBuf {
     get_ipset_dir().join("ipset-all.txt.custom")
 }
 
-/// True when `dir` is the `lists/` subdirectory rather than the repository root.
-///
-/// [`crate::paths::exe_relative_lists_dir`] returns one of the two, and the
-/// listing rules differ: inside `lists/` every file counts, in the repository
-/// root only `*.txt` does.
-fn is_lists_subdir(dir: &Path) -> bool {
-    dir.file_name().is_some_and(|n| n == "lists")
-        && dir
-            .parent()
-            .and_then(|p| p.file_name())
-            .is_some_and(|n| n == crate::paths::REPO_DIR_NAME)
-}
-
 /// Collect every list file the editor may open.
 pub fn get_lists_files() -> Vec<String> {
+    let dir = get_ipset_dir();
+    let Ok(entries) = fs::read_dir(&dir) else {
+        return Vec::new();
+    };
     let mut files = Vec::new();
 
-    let dir = get_ipset_dir();
-    if dir.exists() && dir.is_dir() {
-        let txt_only = !is_lists_subdir(&dir);
-        if let Ok(entries) = fs::read_dir(&dir) {
-            for entry in entries.flatten() {
-                let path = entry.path();
-                if !path.is_file() {
-                    continue;
-                }
-                if txt_only && path.extension().is_none_or(|e| e != "txt") {
-                    continue;
-                }
-                files.push(path.to_string_lossy().into_owned());
-            }
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
         }
+        files.push(path.to_string_lossy().into_owned());
     }
 
     files.sort();
