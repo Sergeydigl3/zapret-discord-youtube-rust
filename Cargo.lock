@@ -3503,7 +3503,7 @@ version = "1.0.0"
 
 [[package]]
 name = "zapret-rust"
-version = "2.3.0"
+version = "3.0.0"
 dependencies = [
  "clap",
  "ctrlc",
