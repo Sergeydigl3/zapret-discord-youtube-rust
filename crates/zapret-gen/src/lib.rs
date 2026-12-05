@@ -113,7 +113,7 @@ impl Generation {
     pub fn strategies_rec_ver(self) -> &'static str {
         match self {
             Self::V1 => "9503dc045133000af8075e066f09bb469008e530",
-            Self::V2 => "2.0.0-rc",
+            Self::V2 => "2.0.0",
         }
     }
 
