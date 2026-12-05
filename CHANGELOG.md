@@ -1,5 +1,41 @@
 # Changelog
 
+## [2.3.0](https://github.com/Sergeydigl3/zapret-discord-youtube-rust/compare/zapret-rust-v2.2.0...zapret-rust-v2.3.0) (2026-12-05)
+
+
+### 🚀 Новые функции
+
+* add discord app fixer ([f795cb9](https://github.com/Sergeydigl3/zapret-discord-youtube-rust/commit/f795cb97e820d58f0844d17c9e475029ef7f327b))
+* **autotune:** статусы проверок и Alt-Svc discovery для QUIC ([bac7795](https://github.com/Sergeydigl3/zapret-discord-youtube-rust/commit/bac7795f46dbce4babee4d591c5e09b596143e76))
+* CLI-флаги для всех действий и понятные описания ([f77fd88](https://github.com/Sergeydigl3/zapret-discord-youtube-rust/commit/f77fd88d1a43743c76fce3ce22ba143a27070b63))
+* nqws2 support ([586b001](https://github.com/Sergeydigl3/zapret-discord-youtube-rust/commit/586b00146834de40b8ae6013444840148d90706c))
+
+
+### 🐛 Исправления ошибок
+
+* cahce path for root available ([3919783](https://github.com/Sergeydigl3/zapret-discord-youtube-rust/commit/39197835ad61bf9fa7f40426f686fb8377109a92))
+* change cache folder ([f0ecf4a](https://github.com/Sergeydigl3/zapret-discord-youtube-rust/commit/f0ecf4a3488d997c6c48f9765b5a0454fd05281d))
+* checkstyle ([e8b3e00](https://github.com/Sergeydigl3/zapret-discord-youtube-rust/commit/e8b3e0044c42f8d36200c66ee8cbbd0c4757526c))
+* **tui:** release the mouse while an external program runs ([7d5f6d5](https://github.com/Sergeydigl3/zapret-discord-youtube-rust/commit/7d5f6d5f129d4c549b56dfa37b05f398ccf2c773))
+* **tui:** убрать лишнюю букву при входе в подменю ([afe1b6c](https://github.com/Sergeydigl3/zapret-discord-youtube-rust/commit/afe1b6cfa57093b4539ab2b99130b39eb57d225a))
+
+
+### ♻️ Рефакторинг кода
+
+* no-brain-weekend-ai refactor ([d086de4](https://github.com/Sergeydigl3/zapret-discord-youtube-rust/commit/d086de408b8c56b0ea3a57c5c380b6e97def83d2))
+* разбить CLI на группы и убрать проверки блокировок ([0175b4d](https://github.com/Sergeydigl3/zapret-discord-youtube-rust/commit/0175b4d3516b3d840275ccb7953ff8b21b127b7a))
+* упростить код без изменения поведения ([26e2830](https://github.com/Sergeydigl3/zapret-discord-youtube-rust/commit/26e28305b010625422f20fdca3091593f211e6bb))
+
+
+### 📝 Документация
+
+* **readme:** убрать фразу про перебор стратегий ([66ff6c0](https://github.com/Sergeydigl3/zapret-discord-youtube-rust/commit/66ff6c0fd62ed522410a47a06fe33688fe83e9f2))
+
+
+### 🔧 Обслуживание и зависимости
+
+* update default 2.0.0-rc to 2.0.0 ([4a8b5e0](https://github.com/Sergeydigl3/zapret-discord-youtube-rust/commit/4a8b5e0c9d6f7cdf21ac926c5d4690cf04b339ae))
+
 ## [2.2.0](https://github.com/Sergeydigl3/zapret-discord-youtube-rust/compare/zapret-rust-v2.1.0...zapret-rust-v2.2.0) (2026-09-30)
 
 
