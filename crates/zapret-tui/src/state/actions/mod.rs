@@ -24,6 +24,7 @@ mod mouse;
 mod service;
 mod strategy;
 mod ttl;
+mod youtube_ws;
 
 #[cfg(target_os = "windows")]
 mod defender;
@@ -47,6 +48,7 @@ pub fn on_activate(app: &mut AppState) {
         | ActiveScreen::StrategyTagSelect => download::activate(app),
         ActiveScreen::GamefilterSubmenu => gamefilter::activate(app),
         ActiveScreen::ExtendedSubmenu => extended::activate(app),
+        ActiveScreen::YoutubeWsSubmenu => youtube_ws::activate(app),
         ActiveScreen::TtlSubmenu => ttl::activate(app),
         ActiveScreen::FakesSubmenu | ActiveScreen::FakesSelectSubmenu => fakes::activate(app),
         ActiveScreen::ServiceSubmenu => service::activate(app),
@@ -76,6 +78,11 @@ pub fn on_cycle(app: &mut AppState, forward: bool) {
         | ActiveScreen::StrategyTagSelect => download::cycle(app, forward),
         ActiveScreen::GamefilterSubmenu => gamefilter::cycle(app, forward),
         ActiveScreen::ExtendedSubmenu => {
+            if forward {
+                on_activate(app);
+            }
+        }
+        ActiveScreen::YoutubeWsSubmenu => {
             if forward {
                 on_activate(app);
             }

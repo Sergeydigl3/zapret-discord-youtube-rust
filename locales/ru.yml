@@ -11,6 +11,7 @@ tui_title_tag_zapret: "📌 Выбор тега Zapret "
 tui_title_tag_strat: "📌 Выбор тега стратегий "
 tui_title_service: "🔧 Управление службой "
 tui_title_lists: "📝 Редактор Lists "
+tui_title_youtube_ws: "📡 YouTube WS "
 
 menu_main_title: "Главное меню"
 menu_main_interface: "🌐 Интерфейс"
@@ -31,6 +32,7 @@ menu_main_run: "🚀 Запустить"
 menu_main_quit: "🚪 Выход"
 
 menu_extended_title: "Расширенные настройки"
+menu_extended_youtube_ws: "📡 YouTube WS"
 menu_extended_router: "🌐 Режим роутера"
 menu_extended_back: "🔙 Назад"
 
@@ -88,6 +90,10 @@ menu_fakes_none: "(нет)"
 menu_fakes_select_title: "Выбор файла фейка "
 menu_fakes_back: "🔙 Назад"
 
+menu_youtube_ws_title: "📡 YouTube WS "
+menu_youtube_ws_back: "🔙 Назад"
+youtube_ws_set: "📡 YouTube WS: {}"
+
 menu_def_title: "🔒 Исключения "
 menu_def_add: "➕ Добавить папку в исключения"
 menu_def_remove: "❌ Удалить папку из исключений"
@@ -113,6 +119,7 @@ help_srv: "💡 Подменю: статус и управление фонов�
 help_run: "💡 Действие: запустить Zapret с выбранной конфигурацией."
 help_quit: "💡 Действие: выйти из TUI."
 help_extended: "💡 Подменю: DPI TTL, фейки и, если система умеет, режим роутера. Настройки, которые задают один раз, а не перед каждым запуском."
+help_youtube_ws: "💡 Подменю: дополнительный профиль Googlevideo, который стратегии 2.0.0 вшивают в каждую общую стратегию — чем он рассогласует WebSocket-рукопожатие YouTube или не трогает его вовсе."
 help_fix_discord: "💡 Действие: положить проверенный декодер H.264 в кэш Discord, если его собственная загрузка блокируется. Zapret не затрагивается."
 
 help_dl_zap: "💡 Выбор: перейти к загрузке Zapret (nfqws)."
@@ -132,6 +139,8 @@ help_fakes: "💡 Подменю: замена активных файлов ф�
 help_router: "💡 Проброс трафика других устройств. Включится при запуске; нужен интерфейс в интернет. NAT добавляется, если выбранный фаервол это умеет."
 help_fakes_sel: "💡 Выбор: какой фейк заменить (Discord или геймфильтр UDP)."
 help_fakes_select: "💡 Выбор: файл .bin из списка. ENTER применяет, ESC отменяет."
+
+help_youtube_ws_sel: "💡 Выбор: какой рассинхрон использовать в профиле Googlevideo. ENTER сохраняет его туда, откуда читают стратегии и service.bat."
 
 help_def_sel: "💡 Defender: выберите добавление/удаление исключения или назад."
 help_strat_sel: "💡 Выбор стратегии: выберите стратегию из списка загруженных."
@@ -201,6 +210,7 @@ cli_opt_set_gf_udp: "Включить или выключить геймфиль
 cli_opt_set_backend: "Фаервол: {backends}"
 cli_opt_set_ipset: "Сразу переключить режим списка IP:\n{modes}"
 cli_opt_set_router: "Сохранить режим роутера (включится при запуске)"
+cli_opt_set_youtube_ws: "Сохранить режим YouTube WS для стратегий 2.0.0:\n{modes}"
 cli_opt_set_ttl: "Нижняя граница TTL для обхода DPI:\noff, auto или число {min}–{max}"
 cli_opt_set_fake_discord: "Фейк-пакет для Discord UDP (имя из {list_flag})"
 cli_opt_set_fake_gamefilter: "Фейк-пакет для геймфильтра UDP (имя из {list_flag})"
@@ -254,6 +264,7 @@ cli_err_backend: "Неизвестный бекенд фаервола: {} (до
 cli_err_ttl: "Неверный TTL '{}' (ожидается off, auto или {min}-{max})"
 cli_err_ipset: "Неизвестный режим списка IP: {} (доступны: {valid})"
 cli_err_ipset_unavailable: "Режим списка IP '{}' недоступен в этой системе"
+cli_err_youtube_ws: "Неизвестный режим YouTube WS: {} (доступны: {valid})"
 cli_err_fake: "Неизвестный файл фейка: {} (доступны: {valid})"
 cli_err_list_file: "Неизвестный list-файл: {}"
 cli_err_domain_file: "Неизвестный пресет доменов: {} (доступны: {valid})"

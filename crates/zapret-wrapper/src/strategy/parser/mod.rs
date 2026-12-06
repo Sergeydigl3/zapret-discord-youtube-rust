@@ -168,7 +168,9 @@ fn parse_bat_content(
     let generation = detect_generation(&content);
     let parts = match generation {
         Generation::V1 => v1::parse(&content, source_label)?,
-        Generation::V2 => v2::parse(&content, source_label)?,
+        // Only v2 files carry the YouTube WS placeholders, so only v2 asks
+        // what mode the user picked. One state-file read per strategy parse.
+        Generation::V2 => v2::parse(&content, source_label, super::youtube_ws::current())?,
     };
 
     Ok(ParsedStrategy {

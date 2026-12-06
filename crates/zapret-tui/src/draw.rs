@@ -33,7 +33,7 @@ use unicode_width::UnicodeWidthStr;
 use crate::menus::{self, Menu};
 use crate::state::{
     ActiveScreen, AppState, AutotuneMenuState, AutotuneProtocolsState, DownloadDepsMenuState, DownloadSubmenuState,
-    ExtendedMenuState, FakesMenuState, GamefilterMenuState, MainMenuState, TtlMenuState,
+    ExtendedMenuState, FakesMenuState, GamefilterMenuState, MainMenuState, TtlMenuState, YoutubeWsMenuState,
 };
 use crate::theme::Theme;
 use crate::views;
@@ -179,6 +179,7 @@ fn menu_for(app: &AppState) -> Menu {
         ActiveScreen::DownloadStrategiesSubmenu => menus::download_submenu::render(app, false),
         ActiveScreen::GamefilterSubmenu => menus::gamefilter_menu::render(app),
         ActiveScreen::ExtendedSubmenu => menus::extended_menu::render(app),
+        ActiveScreen::YoutubeWsSubmenu => menus::youtube_ws_menu::render(app),
         ActiveScreen::TtlSubmenu => menus::ttl_menu::render(app),
         ActiveScreen::FakesSubmenu => menus::fakes_menu::render(app),
         ActiveScreen::FakesSelectSubmenu => {
@@ -375,6 +376,7 @@ fn help_key(app: &AppState) -> &'static str {
         ActiveScreen::ExtendedSubmenu => match app.extended_menu {
             ExtendedMenuState::Ttl => "help_ttl",
             ExtendedMenuState::Fakes => "help_fakes",
+            ExtendedMenuState::YoutubeWs => "help_youtube_ws",
             #[cfg(target_os = "linux")]
             ExtendedMenuState::Router => "help_router",
             ExtendedMenuState::Back => "help_back",
@@ -409,6 +411,10 @@ fn help_key(app: &AppState) -> &'static str {
             FakesMenuState::Back => "help_back",
         },
         ActiveScreen::FakesSelectSubmenu => "help_fakes_select",
+        ActiveScreen::YoutubeWsSubmenu => match app.youtube_ws_menu {
+            YoutubeWsMenuState::Back => "help_back",
+            _ => "help_youtube_ws_sel",
+        },
         #[cfg(target_os = "windows")]
         ActiveScreen::DefenderSubmenu => "help_def_sel",
         ActiveScreen::StrategySubmenu => "help_strat_sel",
