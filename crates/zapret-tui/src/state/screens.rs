@@ -12,6 +12,7 @@
 //!   that knowledge in the back handler.
 
 use super::AppState;
+use zapret_wrapper::strategy::youtube_ws::YoutubeWsMode;
 
 #[derive(PartialEq, Clone, Copy, Debug)]
 pub enum ActiveScreen {
@@ -32,6 +33,9 @@ pub enum ActiveScreen {
     /// made the menu long enough that the things you touch most were the
     /// hardest ones to find.
     ExtendedSubmenu,
+    /// The YouTube WS modes: one desync profile the 2.0.0 strategy packs splice
+    /// into every `general` file, on or off, and which desync it uses.
+    YoutubeWsSubmenu,
     TtlSubmenu,
     FakesSubmenu,
     FakesSelectSubmenu,
@@ -57,6 +61,7 @@ impl ActiveScreen {
             Self::DownloadStrategiesSubmenu => rust_i18n::t!("tui_title_download_strat").into_owned(),
             Self::GamefilterSubmenu => rust_i18n::t!("tui_title_gamefilter").into_owned(),
             Self::ExtendedSubmenu => rust_i18n::t!("tui_title_extended").into_owned(),
+            Self::YoutubeWsSubmenu => rust_i18n::t!("tui_title_youtube_ws").into_owned(),
             Self::TtlSubmenu => rust_i18n::t!("tui_title_ttl").into_owned(),
             Self::FakesSubmenu => rust_i18n::t!("tui_title_fakes").into_owned(),
             Self::FakesSelectSubmenu => rust_i18n::t!("menu_fakes_select_title").into_owned(),
@@ -269,6 +274,10 @@ impl MainMenuState {
 pub enum ExtendedMenuState {
     Ttl,
     Fakes,
+    /// The YouTube WS mode the 2.0.0 strategy packs expand their placeholders
+    /// to. Its own submenu, because there are four of them and cycling one row
+    /// through all four would hide three.
+    YoutubeWs,
     /// Make this machine a gateway for another device. Linux-only: the
     /// forwarding and masquerade rules only exist there.
     #[cfg(target_os = "linux")]
@@ -278,9 +287,9 @@ pub enum ExtendedMenuState {
 
 impl ExtendedMenuState {
     #[cfg(target_os = "linux")]
-    pub const ALL: [Self; 4] = [Self::Ttl, Self::Fakes, Self::Router, Self::Back];
+    pub const ALL: [Self; 5] = [Self::Ttl, Self::Fakes, Self::YoutubeWs, Self::Router, Self::Back];
     #[cfg(not(target_os = "linux"))]
-    pub const ALL: [Self; 3] = [Self::Ttl, Self::Fakes, Self::Back];
+    pub const ALL: [Self; 4] = [Self::Ttl, Self::Fakes, Self::YoutubeWs, Self::Back];
 
     pub fn next(self) -> Self {
         step_in(&Self::ALL, self, true)
@@ -292,6 +301,62 @@ impl ExtendedMenuState {
 
     pub fn index(self) -> usize {
         position_in(&Self::ALL, self)
+    }
+}
+
+/// The YouTube WS modes, upstream's menu order, plus the way back.
+///
+/// The cursor is the mode itself: picking a row is picking a mode, so there is
+/// no third name for the same thing to keep in step.
+#[derive(PartialEq, Clone, Copy, Debug)]
+pub enum YoutubeWsMenuState {
+    Disabled,
+    WsFake,
+    WsDisorder,
+    WsDisorder2,
+    Back,
+}
+
+impl YoutubeWsMenuState {
+    pub const ALL: [Self; 5] = [
+        Self::Disabled,
+        Self::WsFake,
+        Self::WsDisorder,
+        Self::WsDisorder2,
+        Self::Back,
+    ];
+
+    pub fn next(self) -> Self {
+        step_in(&Self::ALL, self, true)
+    }
+
+    pub fn prev(self) -> Self {
+        step_in(&Self::ALL, self, false)
+    }
+
+    pub fn index(self) -> usize {
+        position_in(&Self::ALL, self)
+    }
+
+    /// The cursor a fresh open shows: the row of the mode in use.
+    pub fn for_mode(mode: YoutubeWsMode) -> Self {
+        match mode {
+            YoutubeWsMode::Disabled => Self::Disabled,
+            YoutubeWsMode::WsFake => Self::WsFake,
+            YoutubeWsMode::WsDisorder => Self::WsDisorder,
+            YoutubeWsMode::WsDisorder2 => Self::WsDisorder2,
+        }
+    }
+
+    /// What pressing this row means; `None` for the way back.
+    pub fn mode(self) -> Option<YoutubeWsMode> {
+        match self {
+            Self::Disabled => Some(YoutubeWsMode::Disabled),
+            Self::WsFake => Some(YoutubeWsMode::WsFake),
+            Self::WsDisorder => Some(YoutubeWsMode::WsDisorder),
+            Self::WsDisorder2 => Some(YoutubeWsMode::WsDisorder2),
+            Self::Back => None,
+        }
     }
 }
 
@@ -666,6 +731,13 @@ impl AppState {
                 } else {
                     self.extended_menu.prev()
                 }
+            }
+            ActiveScreen::YoutubeWsSubmenu => {
+                self.youtube_ws_menu = if forward {
+                    self.youtube_ws_menu.next()
+                } else {
+                    self.youtube_ws_menu.prev()
+                };
             }
             ActiveScreen::TtlSubmenu => {
                 self.ttl_menu = if forward {

@@ -2,6 +2,7 @@ pub mod args;
 pub mod assets;
 pub mod discovery;
 pub mod parser;
+pub mod youtube_ws;
 
 use std::path::PathBuf;
 

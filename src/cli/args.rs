@@ -144,6 +144,13 @@ pub struct SettingsArgs {
     )]
     pub set_router: Option<bool>,
 
+    /// Which of the two placeholders strategy pack 2.0.0 splices into every
+    /// `general` file expands to. Saved outside the config file, in the
+    /// strategies: the repository's own `service.bat` reads the same file, and
+    /// two answers to one setting would have to agree with each other forever.
+    #[arg(long = "set-youtube-ws", value_name = "MODE", help = "Persist the YouTube WS mode")]
+    pub set_youtube_ws: Option<String>,
+
     #[arg(
         long = "set-ttl",
         value_name = "VALUE",
@@ -179,6 +186,7 @@ impl SettingsArgs {
             || self.set_gamefilter_tcp.is_some()
             || self.set_gamefilter_udp.is_some()
             || self.set_ipset_mode.is_some()
+            || self.set_youtube_ws.is_some()
             || self.set_ttl.is_some()
             || self.set_fake_discord.is_some()
             || self.set_fake_gamefilter.is_some()

@@ -3,9 +3,11 @@
 //! The head filters the `-out` direction on Windows and took the mark option
 //! out of the desync family. The TTL has no global flag at all here: it is
 //! rewritten into every `--lua-desync=` token, and nothing v1-shaped may appear
-//! in the command line because nfqws2 rejects options it does not know. A
-//! switch whose value came only from a disabled placeholder is no filter at all
-//! and makes nfqws2 log `Invalid port filter`, so it is shed here.
+//! in the command line because nfqws2 rejects options it does not know —
+//! including winws2's `--wf-*` capture filters, which the Linux build does not
+//! even compile in. A switch whose value came only from a disabled placeholder
+//! is no filter at all and makes nfqws2 log `Invalid port filter`, so it is
+//! shed here too.
 
 use super::{GenerationArgs, ParsedStrategy, FWMARK, QUEUE_ARGS};
 
@@ -24,8 +26,13 @@ impl GenerationArgs for Args {
         }
     }
 
-    /// The two things v2 does with a token before it is pushed:
+    /// What v2 does with a token before it is pushed:
     ///
+    /// - `--wf-*` are winws2's WinDivert capture switches; the Linux build of
+    ///   nfqws2 does not compile them in at all and quits on the first one with
+    ///   `unrecognized option`. Our nftables rules feed the queue from the same
+    ///   port list, so the packets such a switch would filter are already
+    ///   there. The YouTube WS options of the 2.0.0 pack carry one.
     /// - A switch whose value came only from a placeholder (a disabled game
     ///   filter turns `--filter-tcp=%GameFilterTCP%` into `--filter-tcp=`) is no
     ///   filter at all, and nfqws2 answers it with `Invalid port filter`. Drop
@@ -33,6 +40,9 @@ impl GenerationArgs for Args {
     /// - The TTL rides inside the desync function itself: rewrite the token in
     ///   place rather than adding a global flag none of them have.
     fn prepare_token(token: String, ttl: Option<u8>) -> Option<String> {
+        if !cfg!(target_os = "windows") && token.starts_with("--wf-") {
+            return None;
+        }
         if let Some((_, value)) = token.strip_prefix("--").and_then(|name| name.split_once('=')) {
             if value.is_empty() {
                 return None;
@@ -193,5 +203,32 @@ mod tests {
         );
         assert!(args.iter().any(|a| a == "--name=Discord media"), "{args:?}");
         assert!(!args.iter().any(|a| a == "media"), "{args:?}");
+    }
+
+    /// `--wf-*` are compiled into winws2 only; the Linux nfqws2 does not know
+    /// the name and aborts the whole strategy on it. The YouTube WS options of
+    /// the 2.0.0 pack carry `--wf-tcp-empty=1`, so it must be shed here.
+    #[cfg(not(target_os = "windows"))]
+    #[test]
+    fn the_v2_linux_command_carries_no_windivert_capture_switch() {
+        let args = build_args(
+            &parsed_with(
+                Generation::V2,
+                &["--wf-tcp-empty=1 --ipcache-hostname=1 --lua-init=@lua/wssize-retry.lua --new"],
+            ),
+            None,
+        );
+        assert!(args.iter().all(|a| !a.starts_with("--wf-")), "{args:?}");
+        assert!(args.iter().any(|a| a == "--ipcache-hostname=1"), "{args:?}");
+        assert!(args.iter().any(|a| a == "--lua-init=@lua/wssize-retry.lua"), "{args:?}");
+    }
+
+    /// On Windows the same token is what makes the WS compensation see empty
+    /// ACKs at all: winws2 knows it and must keep it.
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn the_v2_windows_command_keeps_the_capture_switch_it_filters_with() {
+        let args = build_args(&parsed_with(Generation::V2, &["--wf-tcp-empty=1 --new"]), None);
+        assert!(args.iter().any(|a| a == "--wf-tcp-empty=1"), "{args:?}");
     }
 }

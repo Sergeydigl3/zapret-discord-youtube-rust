@@ -145,6 +145,11 @@ fn ipset_mode_names() -> String {
         .join(", ")
 }
 
+/// `--set-youtube-ws` choices, taken from the mode table the parser expands to.
+fn youtube_ws_mode_names() -> String {
+    zapret_wrapper::strategy::youtube_ws::YoutubeWsMode::valid_names().join(", ")
+}
+
 /// Autotune preset names, taken from the preset table.
 fn preset_names() -> String {
     zapret_wrapper::domains::PRESETS
@@ -201,6 +206,11 @@ fn settings_rows(command: &Command) -> Vec<HelpRow> {
         command,
         "set_router",
         rust_i18n::t!("cli_opt_set_router").to_string(),
+    ));
+    rows.push(HelpRow::new(
+        command,
+        "set_youtube_ws",
+        rust_i18n::t!("cli_opt_set_youtube_ws").replace("{modes}", &youtube_ws_mode_names()),
     ));
     rows.push(HelpRow::new(
         command,

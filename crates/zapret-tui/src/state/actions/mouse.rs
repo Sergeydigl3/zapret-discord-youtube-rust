@@ -23,7 +23,7 @@ use crate::mouse::WHEEL_LINES;
 use crate::state::screens::DefenderMenuState;
 use crate::state::screens::{
     ActiveScreen, AutotuneMenuState, AutotuneProtocolsState, DownloadDepsMenuState, DownloadSubmenuState,
-    ExtendedMenuState, FakesMenuState, GamefilterMenuState, TtlMenuState,
+    ExtendedMenuState, FakesMenuState, GamefilterMenuState, TtlMenuState, YoutubeWsMenuState,
 };
 use crate::state::AppState;
 
@@ -105,6 +105,7 @@ fn cursor_at(app: &mut AppState, row: usize) -> bool {
         }
 
         ActiveScreen::ExtendedSubmenu => set(&ExtendedMenuState::ALL, row, |s| app.extended_menu = s),
+        ActiveScreen::YoutubeWsSubmenu => set(&YoutubeWsMenuState::ALL, row, |s| app.youtube_ws_menu = s),
         ActiveScreen::TtlSubmenu => set(&TtlMenuState::ALL, row, |s| app.ttl_menu = s),
         ActiveScreen::GamefilterSubmenu => set(&GamefilterMenuState::ALL, row, |s| app.gamefilter_menu = s),
         ActiveScreen::FakesSubmenu => set(&FakesMenuState::ALL, row, |s| app.fakes_menu = s),

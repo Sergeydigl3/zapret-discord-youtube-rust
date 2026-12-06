@@ -23,6 +23,7 @@ pub mod service_menu;
 pub mod strategy_menu;
 pub mod tag_menu;
 pub mod ttl_menu;
+pub mod youtube_ws_menu;
 
 use ratatui::style::Style;
 
