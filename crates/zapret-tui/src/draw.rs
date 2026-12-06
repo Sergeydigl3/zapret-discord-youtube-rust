@@ -5,7 +5,7 @@
 //! the eye does not have to find them again:
 //!
 //! ```text
-//! ┌ zapret-rust 2.1.0 ─────────────────────────────────────────────┐
+//! ┌ zapret-rust <version> ─────────────────────────────────────────┐
 //! │ Main ▸ Autotune                                                │  where you are
 //! │ ┌ Blocking Checks ──────────────────────────────────────────┐ │
 //! │ │ ▌ 🌐 Domains            < Discord >                        │ │
@@ -453,7 +453,7 @@ pub fn draw(f: &mut Frame, app: &mut AppState) {
         .border_style(Theme::frame())
         .title(Line::from(vec![
             Span::styled(" zapret-rust ", Theme::title()),
-            Span::styled(env!("CARGO_PKG_VERSION"), Theme::crumb()),
+            Span::styled(app.app_version, Theme::crumb()),
         ]))
         .title_bottom(key_hints());
 

@@ -147,7 +147,10 @@ fn run_inner(args: &Cli, force_headless: bool) {
     loop {
         if is_interactive {
             let strategies = strategy::get_strategies();
-            let mut app = AppState::new(strategies);
+            // The version of the binary itself, not of zapret-tui: the header
+            // must say what the user is actually running, and only the binary's
+            // package is bumped by the release.
+            let mut app = AppState::new(strategies, env!("CARGO_PKG_VERSION"));
 
             let res = zapret_tui::run_tui(&mut app, &reader);
             if let Err(e) = res {
