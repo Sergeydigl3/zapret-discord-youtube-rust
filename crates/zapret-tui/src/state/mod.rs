@@ -27,6 +27,14 @@ pub use screens::DefenderMenuState;
 use zapret_core::firewall::LinuxBackend;
 
 pub struct AppState {
+    /// The version of the running binary, painted in the frame header.
+    ///
+    /// Handed in by the caller rather than read from `CARGO_PKG_VERSION` here:
+    /// that constant in this crate is `zapret-tui`'s own package version, which
+    /// is not part of a release and would drift behind every one the binary
+    /// gets. Whatever the binary says is what the header says.
+    pub app_version: &'static str,
+
     /// The interfaces the rules can be bound to, and the one that is.
     ///
     /// Linux-only. nftables and iptables match on the output device, WinDivert
@@ -142,7 +150,7 @@ impl AppState {
         self.status_message = Some(format!("{}{}", rust_i18n::t!("msg_err"), msg));
     }
 
-    pub fn new(strategies: Vec<String>) -> Self {
+    pub fn new(strategies: Vec<String>, app_version: &'static str) -> Self {
         let _ = config::ensure_default_config();
         let _ = domains::ensure_domain_files();
 
@@ -212,6 +220,7 @@ impl AppState {
             router_mode,
             available_ipset_modes,
             selected_ipset_mode,
+            app_version,
             strategies,
             selected_strategy,
             strategy_menu_index: selected_strategy,
