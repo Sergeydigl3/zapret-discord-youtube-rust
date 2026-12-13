@@ -44,6 +44,14 @@ fn push_group(groups: &mut Vec<String>, current: String) {
     groups.push(current.replace("=^!", "=!"));
 }
 
+/// True when a line is a bare Windows batch variable placeholder such as
+/// `%SomeProfile%`. Upstream scripts inject optional profiles via such
+/// placeholders; skipping an unexpanded one keeps group splitting from
+/// truncating every desync profile that follows it.
+fn is_batch_placeholder(line: &str) -> bool {
+    line.len() > 2 && line.starts_with('%') && line.ends_with('%') && !line.contains(char::is_whitespace)
+}
+
 /// Split the argument block after the daemon command line into groups.
 ///
 /// After line continuations are collapsed, every option of the daemon command
@@ -57,7 +65,7 @@ fn split_groups(lines: &[&str]) -> Vec<String> {
     let mut current = String::new();
     for line in lines {
         let trimmed = line.trim();
-        if trimmed.is_empty() {
+        if trimmed.is_empty() || is_batch_placeholder(trimmed) {
             continue;
         }
         if !trimmed.starts_with("--") {
@@ -99,4 +107,54 @@ pub(super) fn parse(content: &str, source_label: &str) -> Result<ParsedParts, St
         udp_ports,
         nfqws_params,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::parse_bat_content;
+    use zapret_gen::Generation;
+
+    #[test]
+    fn youtube_ws_placeholders_do_not_truncate_v2_profiles() {
+        let bat = r#"@echo off
+start "zapret: %~n0" /min "%BIN%winws2.exe" --wf-tcp-out=80,443,%GameFilterTCP% --wf-udp-out=443,%GameFilterUDP% %YoutubeWSOptions% ^
+
+--lua-init=@"%LUA%blobs.lua" ^
+--template=i ^
+--ipset-exclude="%LISTS%ipset-exclude.txt" ^
+--new ^
+
+--template=h ^
+--hostlist-exclude="%LISTS%list-exclude.txt" ^
+--import=i ^
+--new ^
+
+%YoutubeWSProfile% ^
+--name="Domain Quic" ^
+--filter-udp=443 ^
+--hostlist="%LISTS%list-general.txt" ^
+--import=h ^
+--payload=quic_initial ^
+--lua-desync=fake:blob=quic_google:repeats=6 ^
+--new ^
+
+%SomeFutureProfile% ^
+--name="Domain TLS" ^
+--filter-tcp=80,443 ^
+--hostlist="%LISTS%list-general.txt" ^
+--import=h ^
+--payload=tls_client_hello ^
+--lua-desync=fake:blob=tls_google:repeats=6
+"#;
+
+        let parsed = parse_bat_content(bat, None, "test.bat").expect("strategy should parse");
+        assert_eq!(parsed.generation, Generation::V2);
+        assert_eq!(parsed.tcp_ports, "80,443");
+        assert_eq!(parsed.udp_ports, "443");
+        assert_eq!(parsed.nfqws_params.len(), 4, "{:?}", parsed.nfqws_params);
+        assert!(parsed.nfqws_params[2].contains("--name=\"Domain Quic\""));
+        assert!(parsed.nfqws_params[2].contains("--lua-desync=fake:blob=quic_google:repeats=6"));
+        assert!(parsed.nfqws_params[3].contains("--name=\"Domain TLS\""));
+        assert!(parsed.nfqws_params[3].contains("--lua-desync=fake:blob=tls_google:repeats=6"));
+    }
 }
