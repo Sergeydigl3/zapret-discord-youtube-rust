@@ -165,6 +165,12 @@ fn parse_bat_content(
     content = expand_game_filter(content, "%GameFilterTCP%", tcp);
     content = expand_game_filter(content, "%GameFilterUDP%", udp);
 
+    // Strip optional upstream batch placeholders that zapret-rust does not
+    // manage. Leaving `%YoutubeWSProfile%` as a standalone line after `--new`
+    // would stop v2 group splitting before any desync profile is read.
+    content = content.replace("%YoutubeWSOptions%", "");
+    content = content.replace("%YoutubeWSProfile%", "");
+
     let generation = detect_generation(&content);
     let parts = match generation {
         Generation::V1 => v1::parse(&content, source_label)?,
