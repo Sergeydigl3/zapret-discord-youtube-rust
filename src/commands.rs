@@ -14,6 +14,7 @@ use zapret_wrapper::fakes::{self, FakeTarget};
 use zapret_wrapper::lists::{self, IpsetMode};
 use zapret_wrapper::paths;
 use zapret_wrapper::service;
+use zapret_wrapper::strategy::youtube_ws::{self, YoutubeWsMode};
 
 use crate::cli::{Action, Cli, DefenderAction, ServiceAction};
 
@@ -215,6 +216,13 @@ fn apply_settings(args: &Cli) -> Result<(), String> {
         apply_ipset_mode(mode)?;
     }
 
+    if let Some(mode) = &args.settings.set_youtube_ws {
+        // Not the config file: the file in the strategy tree that upstream's
+        // own script writes. One setting, one place to answer from, and this
+        // program's config would put a second answer next to it.
+        youtube_ws::save(parse_youtube_ws_mode(mode)?)?;
+    }
+
     if let Some(file) = &args.settings.set_fake_discord {
         set_fake(file, FakeTarget::DiscordUdp, &mut cfg)?;
     }
@@ -315,6 +323,18 @@ fn protocol_list() -> String {
     autotune::types::PROTOCOL_NAMES.join(", ")
 }
 
+fn youtube_ws_mode_list() -> String {
+    YoutubeWsMode::valid_names().join(", ")
+}
+
+fn parse_youtube_ws_mode(value: &str) -> Result<YoutubeWsMode, String> {
+    YoutubeWsMode::from_name(value).ok_or_else(|| {
+        rust_i18n::t!("cli_err_youtube_ws")
+            .replace("{}", value)
+            .replace("{valid}", &youtube_ws_mode_list())
+    })
+}
+
 fn parse_ipset_mode(value: &str) -> Result<IpsetMode, String> {
     match value.trim().to_ascii_lowercase().as_str() {
         "none" | "off" => Ok(IpsetMode::None),
@@ -402,6 +422,9 @@ fn show_status(args: &Cli) -> Result<(), String> {
     println!("config_exists={}", path.exists());
     println!("nfqws_installed={}", paths::nfqws_installed());
     println!("strategies_installed={}", paths::strategies_installed());
+    // Carried by the strategies, not the config: this is what a run will
+    // expand the placeholders of strategy pack 2.0.0 to.
+    println!("youtube_ws={}", youtube_ws::current().name());
 
     match service::get_detected_manager() {
         Some(manager) => {

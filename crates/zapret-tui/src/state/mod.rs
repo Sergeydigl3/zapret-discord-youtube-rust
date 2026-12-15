@@ -13,11 +13,12 @@ use zapret_wrapper::config;
 use zapret_wrapper::domains;
 use zapret_wrapper::fakes::FakesState;
 use zapret_wrapper::lists::IpsetMode;
+use zapret_wrapper::strategy::youtube_ws::YoutubeWsMode;
 
 pub use screens::{
     ActiveScreen, AutotuneMenuState, AutotuneProtocolsState, AutotuneReportTab, DownloadDepsMenuState,
     DownloadSubmenuState, ExtendedMenuState, FakesMenuState, FakesSelectTarget, GamefilterMenuState, History,
-    MainMenuState, TtlMenuState, VersionTarget,
+    MainMenuState, TtlMenuState, VersionTarget, YoutubeWsMenuState,
 };
 
 #[cfg(target_os = "windows")]
@@ -27,6 +28,14 @@ pub use screens::DefenderMenuState;
 use zapret_core::firewall::LinuxBackend;
 
 pub struct AppState {
+    /// The version of the running binary, painted in the frame header.
+    ///
+    /// Handed in by the caller rather than read from `CARGO_PKG_VERSION` here:
+    /// that constant in this crate is `zapret-tui`'s own package version, which
+    /// is not part of a release and would drift behind every one the binary
+    /// gets. Whatever the binary says is what the header says.
+    pub app_version: &'static str,
+
     /// The interfaces the rules can be bound to, and the one that is.
     ///
     /// Linux-only. nftables and iptables match on the output device, WinDivert
@@ -54,6 +63,12 @@ pub struct AppState {
 
     pub tcp_gamefilter: bool,
     pub udp_gamefilter: bool,
+
+    /// The YouTube WS mode the strategy placeholders expand to. Held here for
+    /// the menu to show; the file in the strategy tree is the setting, not this
+    /// field, and every read of a strategy goes back to it.
+    pub youtube_ws: YoutubeWsMode,
+    pub youtube_ws_menu: YoutubeWsMenuState,
 
     pub active_screen: ActiveScreen,
     /// Where the last frame put its rows, for the mouse to point at. Rebuilt by
@@ -142,7 +157,7 @@ impl AppState {
         self.status_message = Some(format!("{}{}", rust_i18n::t!("msg_err"), msg));
     }
 
-    pub fn new(strategies: Vec<String>) -> Self {
+    pub fn new(strategies: Vec<String>, app_version: &'static str) -> Self {
         let _ = config::ensure_default_config();
         let _ = domains::ensure_domain_files();
 
@@ -191,6 +206,8 @@ impl AppState {
         #[cfg(target_os = "linux")]
         let router_mode = saved_cfg.as_ref().is_some_and(|cfg| cfg.router);
 
+        let youtube_ws = zapret_wrapper::strategy::youtube_ws::current();
+
         let available_ipset_modes = zapret_wrapper::lists::get_available_modes();
         let current_ipset_mode = zapret_wrapper::lists::determine_current_mode();
         let selected_ipset_mode = available_ipset_modes
@@ -212,11 +229,14 @@ impl AppState {
             router_mode,
             available_ipset_modes,
             selected_ipset_mode,
+            app_version,
             strategies,
             selected_strategy,
             strategy_menu_index: selected_strategy,
             tcp_gamefilter,
             udp_gamefilter,
+            youtube_ws,
+            youtube_ws_menu: YoutubeWsMenuState::for_mode(youtube_ws),
             active_screen: ActiveScreen::Main,
             hit: crate::mouse::HitMap::default(),
             history: History::default(),
