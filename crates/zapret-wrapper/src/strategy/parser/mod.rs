@@ -28,6 +28,8 @@ use zapret_gen::Generation;
 
 static RE_LINE_CONTINUATION: OnceLock<Regex> = OnceLock::new();
 static RE_QUOTED_VALUE: OnceLock<Regex> = OnceLock::new();
+static RE_SET_VAR: OnceLock<Regex> = OnceLock::new();
+static RE_PERCENT_VAR: OnceLock<Regex> = OnceLock::new();
 
 /// Parsed output from a strategy `.bat` script.
 #[derive(Debug, Default)]
@@ -105,6 +107,153 @@ fn expand_game_filter(content: String, placeholder: &str, enabled: bool) -> Stri
     content.replace(placeholder, "")
 }
 
+/// Collect simple batch `set` assignments (`set NAME=value`, `set "NAME=value"`).
+fn collect_bat_vars(content: &str) -> std::collections::HashMap<String, String> {
+    let re = RE_SET_VAR.get_or_init(|| {
+        Regex::new(r#"(?mi)^\s*@?set\s+(?:"([A-Za-z_][A-Za-z0-9_]*)\s*=\s*([^"]*)"|([A-Za-z_][A-Za-z0-9_]*)\s*=\s*([^\r\n]*))\s*$"#).unwrap()
+    });
+    let mut vars = std::collections::HashMap::new();
+    for caps in re.captures_iter(content) {
+        let (name, value) = if let Some(n) = caps.get(1) {
+            (
+                n.as_str().to_string(),
+                caps.get(2).map(|m| m.as_str()).unwrap_or("").to_string(),
+            )
+        } else {
+            (
+                caps.get(3).map(|m| m.as_str()).unwrap_or("").to_string(),
+                caps.get(4).map(|m| m.as_str()).unwrap_or("").trim().to_string(),
+            )
+        };
+        if !name.is_empty() {
+            vars.insert(name.to_ascii_lowercase(), value);
+        }
+    }
+    // Fallback: line-based scan for uncommon formatting.
+    for line in content.lines() {
+        let t = line.trim().trim_start_matches('@');
+        let tl = t.to_ascii_lowercase();
+        if !tl.starts_with("set ") {
+            continue;
+        }
+        let rest = t[4..].trim();
+        let rest = rest.strip_prefix('"').unwrap_or(rest);
+        if let Some(eq) = rest.find('=') {
+            let name = rest[..eq].trim().trim_matches('"');
+            let mut value = rest[eq + 1..].trim().to_string();
+            if value.ends_with('"') && !value.starts_with('"') {
+                value.pop();
+            }
+            if !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+                vars.entry(name.to_ascii_lowercase()).or_insert(value);
+            }
+        }
+    }
+    vars
+}
+
+/// Expand `%NAME%` placeholders using collected batch vars and built-in paths.
+/// Unknown vars are left as-is (but built-ins/game-filter are handled separately).
+fn expand_percent_vars(content: String, vars: &std::collections::HashMap<String, String>) -> String {
+    let re = RE_PERCENT_VAR.get_or_init(|| Regex::new(r"%([A-Za-z_][A-Za-z0-9_]*)%").unwrap());
+    // A few passes to resolve simple chained vars.
+    let mut out = content;
+    for _ in 0..5 {
+        let mut changed = false;
+        let next = re
+            .replace_all(&out, |caps: &regex::Captures| {
+                let name = caps[1].to_ascii_lowercase();
+                match name.as_str() {
+                    "bin" => {
+                        changed = true;
+                        "bin/".to_string()
+                    }
+                    "lists" => {
+                        changed = true;
+                        "lists/".to_string()
+                    }
+                    "lua" => {
+                        changed = true;
+                        "lua/".to_string()
+                    }
+                    "gamefilter" | "gamefiltertcp" | "gamefilterudp" => caps[0].to_string(),
+                    _ => {
+                        if let Some(v) = vars.get(&name) {
+                            changed = true;
+                            v.clone()
+                        } else {
+                            caps[0].to_string()
+                        }
+                    }
+                }
+            })
+            .to_string();
+        out = next;
+        if !changed {
+            break;
+        }
+    }
+    out
+}
+
+fn resolve_youtube_ws_vars(source_label: &str) -> std::collections::HashMap<String, String> {
+    let mut out = std::collections::HashMap::new();
+    let Some(dir) = Path::new(source_label).parent() else {
+        return out;
+    };
+    // service.bat stores mode in utils/youtube_ws.enabled; default is ws-disorder.
+    let mode_path = dir.join("utils").join("youtube_ws.enabled");
+    let mut mode = "ws-disorder".to_string();
+    if let Ok(text) = fs::read_to_string(&mode_path) {
+        for line in text.lines() {
+            let line = line.trim();
+            if let Some(v) = line.strip_prefix("mode=") {
+                let v = v.trim();
+                if !v.is_empty() {
+                    mode = v.to_string();
+                }
+            }
+        }
+    }
+    let (actions, extra) = match mode.as_str() {
+        "disabled" => {
+            out.insert("youtubewsoptions".into(), String::new());
+            out.insert("youtubewsprofile".into(), String::new());
+            return out;
+        }
+        "ws-fake" => (
+            "--lua-desync=fake:blob=gz:tcp_seq=-10000:tcp_ack=-66000:ip_id=zero:repeats=5 --lua-desync=multidisorder:pos=1,midsld:ip_id=zero".to_string(),
+            Some("--blob=gz:0x00000000".to_string()),
+        ),
+        "ws-disorder2" => (
+            "--lua-desync=multidisorder:pos=1,sld+2,midsld+2,endhost-3:ip_id=zero".to_string(),
+            None,
+        ),
+        _ => (
+            "--lua-desync=multidisorder:pos=1,midsld-1:ip_id=zero".to_string(),
+            None,
+        ),
+    };
+    let mut options = String::new();
+    // winws2 on Windows uses --wf-tcp-empty; nfqws2 (Linux) does not support it.
+    if cfg!(target_os = "windows") {
+        options.push_str("--wf-tcp-empty=1 ");
+    }
+    options
+        .push_str("--ipcache-hostname=1 --lua-init=@../lua/wssize-compensate.lua --lua-init=@../lua/wssize-retry.lua");
+    if let Some(extra) = extra {
+        options.push(' ');
+        options.push_str(&extra);
+    }
+    let profile = format!(
+        "--name=GooglevideoWS --filter-tcp=443 --hostlist-domains=googlevideo.com --payload=all --in-range=-s1 --lua-desync=wssize_first_retry --lua-desync=wssize_compensate --in-range=x --lua-desync=wssize:wsize=1:scale=1 --payload=tls_client_hello {} --new",
+        actions
+    );
+    out.insert("youtubewsoptions".into(), options);
+    out.insert("youtubewsprofile".into(), profile);
+    out
+}
+
 /// Pull the one TCP and one UDP port list out of the firewall head.
 ///
 /// Each generation parser passes its own head regexes and flag names; the
@@ -141,8 +290,30 @@ fn parse_bat_content(
 ) -> Result<ParsedStrategy, String> {
     let mut content = raw.replace('\r', "");
 
+    // Batch line continuation: "^" escapes the newline. Join continued lines so
+    // both multiline `set` values and multiline command args are preserved.
     let re_continuation = RE_LINE_CONTINUATION.get_or_init(|| Regex::new(r"\^\s*\n").unwrap());
-    content = re_continuation.replace_all(&content, "\n").to_string();
+    content = re_continuation.replace_all(&content, " ").to_string();
+
+    // Collect simple batch variables (e.g. set "YoutubeWSOptions=...") so
+    // strategy templates that factor common options via %VARS% keep them.
+    let mut vars = collect_bat_vars(&content);
+    // v2 general strategies reference YoutubeWS* vars that are defined by
+    // service.bat (Windows) based on utils/youtube_ws.enabled. Resolve them
+    // from the strategy directory so Linux runs keep those profile options.
+    if content.contains("%YoutubeWSOptions%") || content.contains("%YoutubeWSProfile%") {
+        for (k, v) in resolve_youtube_ws_vars(source_label) {
+            vars.entry(k).or_insert(v);
+        }
+    }
+    content = expand_percent_vars(content, &vars);
+    // Normalize Windows-style relative lua paths from service.bat values.
+    content = content.replace("@\"..\\lua\\", "@lua/");
+    content = content.replace("@..\\lua\\", "@lua/");
+    content = content.replace("@\"../lua/", "@lua/");
+    content = content.replace("@../lua/", "@lua/");
+    // Safety net: split accidentally merged --lua-init tokens.
+    content = content.replace(" --lua-init=@", "\n--lua-init=@");
 
     // Replace static path placeholders. `%LUA%` is v2 only; expanding it
     // unconditionally is harmless for a v1 file, which never mentions it.
@@ -193,4 +364,53 @@ pub fn parse_bat_file(file_path: &str, game_filter: Option<&GameFilterPorts>) ->
 
     let raw = fs::read_to_string(file_path).map_err(|e| e.to_string())?;
     parse_bat_content(&raw, game_filter, file_path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_bat_content;
+
+    #[test]
+    fn real_cache_strategy_has_no_unresolved_placeholders() {
+        let p = "/var/cache/zapret/zapret-discord-youtube-linux/general (ALT2).bat";
+        if !std::path::Path::new(p).exists() {
+            return;
+        }
+        let raw = std::fs::read_to_string(p).unwrap();
+        let parsed = parse_bat_content(&raw, None, p).unwrap();
+        let all = parsed.nfqws_params.join(" ");
+        assert!(!all.contains("%YoutubeWSOptions%"), "{}", all);
+        assert!(!all.contains("%YoutubeWSProfile%"), "{}", all);
+        assert!(all.contains("--name=GooglevideoWS"), "{}", all);
+        assert!(all.contains("--lua-init=@lua/wssize-compensate.lua"), "{}", all);
+        assert!(
+            all.contains("--lua-desync=multidisorder:pos=1,midsld-1:ip_id=zero"),
+            "{}",
+            all
+        );
+        // wf-tcp-empty is winws2-only; on linux must be absent
+        if cfg!(not(target_os = "windows")) {
+            assert!(!all.contains("--wf-tcp-empty"), "{}", all);
+        }
+    }
+
+    #[test]
+    fn expands_bat_set_vars_in_v2_command() {
+        let raw = r#"
+@set "YoutubeWSOptions=--dpi-desync=fake --dpi-desync-repeats=6"
+set "YoutubeWSProfile=--hostlist=lists/youtube.txt --hostlist=lists/youtube-user.txt"
+start "" winws2.exe --wf-tcp-out=80,443 --wf-udp-out=443 ^
+--lua-init=@lua/blobs.lua --new ^
+%YoutubeWSOptions% ^
+--new ^
+%YoutubeWSProfile% ^
+--filter-tcp=443 --lua-desync=fake
+"#;
+        let p = parse_bat_content(raw, None, "test.bat").unwrap();
+        let all = p.nfqws_params.join(" ");
+        assert!(!all.contains("%YoutubeWSOptions%"), "{all}");
+        assert!(!all.contains("%YoutubeWSProfile%"), "{all}");
+        assert!(all.contains("--dpi-desync=fake --dpi-desync-repeats=6"), "{all}");
+        assert!(all.contains("--hostlist=lists/youtube.txt"), "{all}");
+    }
 }
