@@ -128,6 +128,11 @@ fn build_args_for<A: GenerationArgs>(parsed: &ParsedStrategy, ttl: Option<u8>) -
             if p.is_empty() || p == "^" {
                 continue;
             }
+            // Unresolved batch placeholders (e.g. %YoutubeWSOptions%) are not
+            // real daemon options; passing them through breaks launch.
+            if p.starts_with('%') && p.ends_with('%') && p.len() > 2 {
+                continue;
+            }
             // A fixed TTL overrides any TTL/autottl settings baked into the
             // strategy file, otherwise they would shadow our values.
             if strip && (p.starts_with("--dpi-desync-ttl") || p.starts_with("--dpi-desync-autottl")) {
