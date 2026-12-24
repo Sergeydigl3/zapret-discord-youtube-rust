@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.4.0](https://github.com/Sergeydigl3/zapret-discord-youtube-rust/compare/zapret-rust-v2.3.0...zapret-rust-v2.4.0) (2026-12-24)
+
+
+### 🚀 Новые функции
+
+* add support v2 youtube-ws ([36c143d](https://github.com/Sergeydigl3/zapret-discord-youtube-rust/commit/36c143d8c87592bc8261584cf6f79227c81ac573))
+
+
+### 🐛 Исправления ошибок
+
+* show correct app version ([eef042f](https://github.com/Sergeydigl3/zapret-discord-youtube-rust/commit/eef042f339a492aefa252be1096e78e88eb1bdc4))
+
 ## [2.3.0](https://github.com/Sergeydigl3/zapret-discord-youtube-rust/compare/zapret-rust-v2.2.0...zapret-rust-v2.3.0) (2026-12-05)
 
 
