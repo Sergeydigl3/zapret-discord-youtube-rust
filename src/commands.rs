@@ -824,6 +824,21 @@ fn run_solver_cli(args: &Cli, diagnose_only: bool) -> Result<(), String> {
         }
     }
 
+    if let Some(out_file) = &args.solver.solve_output {
+        let dump = solver::format_report_dump(&report);
+        let saved = solver::export_dump_text(&dump, Some(Path::new(out_file)))?;
+        println!(
+            "\n{}",
+            rust_i18n::t!("solver_dump_saved").replace("{}", &saved.display().to_string())
+        );
+    } else {
+        let default_path = paths::cache_dir().join(solver::SOLVER_REPORT_FILE);
+        println!(
+            "\n{}",
+            rust_i18n::t!("solver_dump_saved").replace("{}", &default_path.display().to_string())
+        );
+    }
+
     Ok(())
 }
 

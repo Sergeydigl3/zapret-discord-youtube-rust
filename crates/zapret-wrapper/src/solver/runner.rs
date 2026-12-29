@@ -4,6 +4,8 @@
 
 use std::fs;
 use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use zapret_core::firewall::{FirewallBackend, QuietGuard};
@@ -938,60 +940,173 @@ pub fn apply_fixes(fixes: &[AutoFix]) -> Result<Vec<String>, String> {
     Ok(applied)
 }
 
-/// Write a readable text summary of the latest Solver report to `<cache>/solver_report.txt`.
+/// Format a complete, shareable plain-text dump of the Solver report (safe to
+/// paste into GitHub issues, Discord, or Telegram).
+pub fn format_report_dump(report: &SolverReport) -> String {
+    let mut out = String::with_capacity(2048);
+
+    out.push_str(&format!("=== zapret-rust Solver Dump [{}] ===\n", report.preset_name));
+    out.push_str(&format!(
+        "Verdict: {} ({}/{} • {}s)\n",
+        report.verdict.label(),
+        report.verified_passed,
+        report.verified_total,
+        report.elapsed_secs
+    ));
+    out.push_str(&format!("Summary: {}\n", report.summary));
+    out.push_str(&format!(
+        "Platform: {} / {}\n",
+        std::env::consts::OS,
+        std::env::consts::ARCH
+    ));
+
+    // Config snapshot (without leaking host-specific paths or usernames)
+    if let Ok(cfg) = crate::config::load_config(&crate::paths::config_path().to_string_lossy()) {
+        let ttl = cfg
+            .dpi_desync_ttl
+            .map(|v| v.to_string())
+            .unwrap_or_else(|| "auto".to_string());
+        out.push_str(&format!(
+            "Config: strategy={} | ttl={} | gf_tcp={} | gf_udp={} | yt_ws={} | ipset={}\n",
+            if cfg.strategy.is_empty() {
+                "<none>"
+            } else {
+                &cfg.strategy
+            },
+            ttl,
+            cfg.gamefilter_tcp,
+            cfg.gamefilter_udp,
+            youtube_ws::current().name(),
+            crate::lists::determine_current_mode().keyword(),
+        ));
+    }
+
+    out.push_str("\n--- Baseline Diagnosis ---\n");
+    for d in &report.diagnoses {
+        let sec = if d.secondary_symptoms.is_empty() {
+            String::new()
+        } else {
+            let codes: Vec<&str> = d.secondary_symptoms.iter().map(|s| s.code()).collect();
+            format!(" [also: {}]", codes.join(","))
+        };
+        out.push_str(&format!(
+            "  [{}] {} — {}{}\n",
+            d.primary_symptom.code(),
+            d.domain,
+            d.primary_symptom.label(),
+            sec
+        ));
+        if !d.detail.is_empty() {
+            out.push_str(&format!("       detail: {}\n", d.detail));
+        }
+        if !d.system_ips.is_empty() || !d.doh_ips.is_empty() {
+            out.push_str(&format!(
+                "       sys_ips={:?} doh_ips={:?} doh_only={} missing_list={}\n",
+                d.system_ips, d.doh_ips, d.fixed_by_doh_alone, d.missing_from_lists
+            ));
+        }
+    }
+
+    if !report.attempts.is_empty() {
+        out.push_str("\n--- Tactics Tested ---\n");
+        for a in &report.attempts {
+            out.push_str(&format!("  {}/{}  {}  ({})\n", a.passed, a.total, a.name, a.detail));
+        }
+    }
+
+    if !report.auto_fixes.is_empty() {
+        out.push_str("\n--- Verified Auto-Fixes ---\n");
+        for fix in &report.auto_fixes {
+            out.push_str(&format!("  * {}\n", fix.describe()));
+        }
+    }
+
+    if !report.manual_advice.is_empty() {
+        out.push_str("\n--- Manual Recommendations ---\n");
+        for adv in &report.manual_advice {
+            out.push_str(&format!("  [{}]\n", adv.title));
+            for step in &adv.steps {
+                out.push_str(&format!("    - {}\n", step));
+            }
+        }
+    }
+
+    out
+}
+
+/// Write the latest Solver dump to `<cache>/solver_report.txt`.
 pub fn save_report_file(report: &SolverReport) -> Result<String, String> {
     let path = crate::paths::cache_dir().join(SOLVER_REPORT_FILE);
     if let Some(parent) = path.parent() {
         let _ = fs::create_dir_all(parent);
     }
-    let mut f = fs::File::create(&path).map_err(|e| format!("{}: {}", path.display(), e))?;
+    let dump = format_report_dump(report);
+    fs::write(&path, dump).map_err(|e| format!("{}: {}", path.display(), e))?;
+    Ok(path.display().to_string())
+}
 
-    let _ = writeln!(
-        f,
-        "=== Solver [{}] — {} ({}s) ===",
-        report.preset_name,
-        report.verdict.label(),
-        report.elapsed_secs
-    );
-    let _ = writeln!(f, "{}\n", report.summary);
-
-    let _ = writeln!(f, "--- Diagnoses ---");
-    for d in &report.diagnoses {
-        let _ = writeln!(
-            f,
-            "  [{}] {} — {} ({})",
-            d.primary_symptom.code(),
-            d.domain,
-            d.primary_symptom.label(),
-            d.detail
-        );
+/// Export a shareable dump text to `custom_path`, or to `./solver-dump.txt`
+/// (falling back to `<cache>/solver_report.txt` if the working directory is not writable).
+pub fn export_dump_text(dump: &str, custom_path: Option<&Path>) -> Result<PathBuf, String> {
+    if let Some(path) = custom_path {
+        if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+            let _ = fs::create_dir_all(parent);
+        }
+        fs::write(path, dump).map_err(|e| format!("{}: {}", path.display(), e))?;
+        return Ok(path.to_path_buf());
     }
 
-    if !report.attempts.is_empty() {
-        let _ = writeln!(f, "\n--- Tactics tested ---");
-        for a in &report.attempts {
-            let _ = writeln!(f, "  {} -> {}/{} ({})", a.name, a.passed, a.total, a.detail);
+    if let Ok(cwd) = std::env::current_dir() {
+        let candidate = cwd.join("solver-dump.txt");
+        if fs::write(&candidate, dump).is_ok() {
+            return Ok(candidate);
         }
     }
 
-    if !report.auto_fixes.is_empty() {
-        let _ = writeln!(f, "\n--- Auto-fixes ---");
-        for fix in &report.auto_fixes {
-            let _ = writeln!(f, "  * {}", fix.describe());
-        }
+    let fallback = crate::paths::cache_dir().join(SOLVER_REPORT_FILE);
+    if let Some(parent) = fallback.parent() {
+        let _ = fs::create_dir_all(parent);
     }
+    fs::write(&fallback, dump).map_err(|e| format!("{}: {}", fallback.display(), e))?;
+    Ok(fallback)
+}
 
-    if !report.manual_advice.is_empty() {
-        let _ = writeln!(f, "\n--- Manual advice ---");
-        for adv in &report.manual_advice {
-            let _ = writeln!(f, "  [{}]", adv.title);
-            for step in &adv.steps {
-                let _ = writeln!(f, "    - {}", step);
+/// Best-effort copy of `text` to the OS clipboard without extra crate dependencies.
+pub fn try_copy_to_clipboard(text: &str) -> bool {
+    #[cfg(target_os = "linux")]
+    let candidates: &[(&str, &[&str])] = &[
+        ("wl-copy", &[]),
+        ("xclip", &["-selection", "clipboard"]),
+        ("xsel", &["--clipboard", "--input"]),
+    ];
+    #[cfg(target_os = "windows")]
+    let candidates: &[(&str, &[&str])] = &[("clip", &[])];
+    #[cfg(target_os = "macos")]
+    let candidates: &[(&str, &[&str])] = &[("pbcopy", &[])];
+    #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
+    let candidates: &[(&str, &[&str])] = &[];
+
+    for (bin, args) in candidates {
+        let Ok(mut child) = Command::new(bin)
+            .args(*args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+        else {
+            continue;
+        };
+        if let Some(mut stdin) = child.stdin.take() {
+            if stdin.write_all(text.as_bytes()).is_err() {
+                let _ = child.kill();
+                continue;
             }
         }
+        if child.wait().is_ok_and(|s| s.success()) {
+            return true;
+        }
     }
-
-    Ok(path.display().to_string())
+    false
 }
 
 pub fn load_report_file() -> Option<String> {

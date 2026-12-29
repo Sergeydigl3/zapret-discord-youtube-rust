@@ -461,6 +461,7 @@ fn help_key(app: &AppState) -> &'static str {
             SolverMenuState::TtlTuning => "help_solver_ttl",
             SolverMenuState::FakeTuning => "help_solver_fakes",
             SolverMenuState::Results => "help_solver_results",
+            SolverMenuState::DumpReport => "help_solver_dump",
             SolverMenuState::Run => "help_solver_run",
             SolverMenuState::Back => "help_back",
         },

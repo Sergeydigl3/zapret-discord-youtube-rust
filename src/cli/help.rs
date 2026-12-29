@@ -313,6 +313,11 @@ fn action_rows(command: &Command) -> Vec<HelpRow> {
         HelpRow::new(command, "solve_apply", rust_i18n::t!("cli_opt_solve_apply").to_string()),
         HelpRow::new(
             command,
+            "solve_output",
+            rust_i18n::t!("cli_opt_solve_output").to_string(),
+        ),
+        HelpRow::new(
+            command,
             "service_install",
             rust_i18n::t!("cli_opt_service_install").to_string(),
         ),

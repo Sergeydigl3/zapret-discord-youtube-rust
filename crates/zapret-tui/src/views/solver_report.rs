@@ -70,6 +70,10 @@ fn build_lines(report: &SolverReport) -> Vec<Line<'static>> {
         format!(" {}", report.summary),
         Style::default().fg(Color::White),
     )));
+    lines.push(Line::from(Span::styled(
+        format!(" [d] {}", rust_i18n::t!("solver_hint_dump")),
+        Theme::accent(),
+    )));
     lines.push(Line::from(""));
 
     // 2. Per-domain diagnoses

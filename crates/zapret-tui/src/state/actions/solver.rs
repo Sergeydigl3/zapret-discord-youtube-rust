@@ -30,6 +30,7 @@ pub fn activate(app: &mut AppState) {
                     app.status_message = Some(rust_i18n::t!("menu_autotune_no_results").into_owned());
                 }
             }
+            SolverMenuState::DumpReport => dump_report(app),
             SolverMenuState::Run => start_solver_run(app),
             SolverMenuState::Back => {
                 app.back();
@@ -119,6 +120,40 @@ pub fn apply_report_fixes(app: &mut AppState) {
         }
         Err(err) => {
             app.show_error(err);
+        }
+    }
+}
+
+/// Export the current (or last saved) Solver report to a plain-text file and
+/// copy it to the system clipboard when available.
+pub fn dump_report(app: &mut AppState) {
+    let dump = app
+        .solver_report
+        .as_ref()
+        .map(solver::format_report_dump)
+        .or_else(solver::load_report_file);
+
+    let Some(dump) = dump else {
+        app.status_message = Some(rust_i18n::t!("menu_autotune_no_results").into_owned());
+        return;
+    };
+
+    let copied = solver::try_copy_to_clipboard(&dump);
+    match solver::export_dump_text(&dump, None) {
+        Ok(path) => {
+            let key = if copied {
+                "solver_dump_saved_clip"
+            } else {
+                "solver_dump_saved"
+            };
+            app.status_message = Some(rust_i18n::t!(key).replace("{}", &path.display().to_string()));
+        }
+        Err(err) => {
+            if copied {
+                app.status_message = Some(rust_i18n::t!("solver_dump_clip_only").into_owned());
+            } else {
+                app.show_error(err);
+            }
         }
     }
 }

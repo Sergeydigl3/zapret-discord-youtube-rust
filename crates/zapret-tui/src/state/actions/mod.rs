@@ -22,7 +22,7 @@ mod lists;
 mod main;
 mod mouse;
 mod service;
-mod solver;
+pub(crate) mod solver;
 mod strategy;
 mod ttl;
 mod youtube_ws;

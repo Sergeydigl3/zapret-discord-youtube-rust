@@ -261,6 +261,9 @@ fn handle_key(app: &mut AppState, code: KeyCode) {
         KeyCode::PageDown if app.active_screen == ActiveScreen::SolverResultsSubmenu => {
             app.scroll_solver_report(true, PAGE)
         }
+        KeyCode::Char('d') | KeyCode::Char('D') if app.active_screen == ActiveScreen::SolverResultsSubmenu => {
+            actions::solver::dump_report(app);
+        }
         KeyCode::Tab if app.active_screen == ActiveScreen::AutotuneResultsSubmenu => app.switch_report_tab(true),
         KeyCode::BackTab if app.active_screen == ActiveScreen::AutotuneResultsSubmenu => app.switch_report_tab(false),
         KeyCode::Left | KeyCode::Char('h') => actions::on_cycle(app, false),

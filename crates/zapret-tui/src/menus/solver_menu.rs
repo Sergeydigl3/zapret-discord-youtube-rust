@@ -29,8 +29,14 @@ pub fn render(app: &AppState) -> Menu {
     };
 
     let has_report = app.solver_report.is_some();
+    let has_any_report = has_report || zapret_wrapper::solver::load_report_file().is_some();
     let results_val = if has_report {
         rust_i18n::t!("menu_autotune_view").into_owned()
+    } else {
+        rust_i18n::t!("menu_autotune_no_results").into_owned()
+    };
+    let dump_val = if has_any_report {
+        rust_i18n::t!("menu_solver_dump_ready").into_owned()
     } else {
         rust_i18n::t!("menu_autotune_no_results").into_owned()
     };
@@ -51,6 +57,11 @@ pub fn render(app: &AppState) -> Menu {
         Row::checked(rust_i18n::t!("menu_solver_ttl"), app.solver_config.try_ttl_tuning),
         Row::checked(rust_i18n::t!("menu_solver_fakes"), app.solver_config.try_fake_tuning),
         Row::value(rust_i18n::t!("menu_solver_results"), results_val).styled_value(if has_report {
+            Theme::value()
+        } else {
+            Theme::muted()
+        }),
+        Row::value(rust_i18n::t!("menu_solver_dump"), dump_val).styled_value(if has_any_report {
             Theme::value()
         } else {
             Theme::muted()

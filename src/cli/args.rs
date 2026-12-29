@@ -364,6 +364,13 @@ pub struct SolverArgs {
         help = "Automatically apply verified Solver fixes after solving"
     )]
     pub solve_apply: bool,
+
+    #[arg(
+        long = "solve-output",
+        value_name = "FILE",
+        help = "Write the full shareable Solver dump to FILE"
+    )]
+    pub solve_output: Option<String>,
 }
 
 impl SolverArgs {
@@ -372,7 +379,7 @@ impl SolverArgs {
     }
 
     pub fn has_options(&self) -> bool {
-        self.solve_diagnose || self.solve_apply
+        self.solve_diagnose || self.solve_apply || self.solve_output.is_some()
     }
 }
 

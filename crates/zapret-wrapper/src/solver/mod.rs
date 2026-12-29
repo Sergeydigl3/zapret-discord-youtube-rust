@@ -16,7 +16,10 @@ pub mod runner;
 pub mod types;
 
 pub use presets::{build_profile, parse_custom_domains, SolverProfile};
-pub use runner::{apply_fixes, load_report_file, run_solver, save_report_file, SOLVER_REPORT_FILE};
+pub use runner::{
+    apply_fixes, export_dump_text, format_report_dump, load_report_file, run_solver, save_report_file,
+    try_copy_to_clipboard, SOLVER_REPORT_FILE,
+};
 pub use types::{
     AutoFix, BlockGroup, BlockSymptom, DomainDiagnosis, ManualAdvice, SolverConfig, SolverEvent, SolverPresetKind,
     SolverReport, SolverTarget, SolverVerdict, TacticAttempt, TargetRole,

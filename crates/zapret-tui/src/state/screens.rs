@@ -644,18 +644,20 @@ pub enum SolverMenuState {
     TtlTuning,
     FakeTuning,
     Results,
+    DumpReport,
     Run,
     Back,
 }
 
 impl SolverMenuState {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Preset,
         Self::CustomDomains,
         Self::Mode,
         Self::TtlTuning,
         Self::FakeTuning,
         Self::Results,
+        Self::DumpReport,
         Self::Run,
         Self::Back,
     ];
