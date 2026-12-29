@@ -36,6 +36,7 @@ pub enum ActiveScreen {
     /// The YouTube WS modes: one desync profile the 2.0.0 strategy packs splice
     /// into every `general` file, on or off, and which desync it uses.
     YoutubeWsSubmenu,
+    DnsProxySubmenu,
     TtlSubmenu,
     FakesSubmenu,
     FakesSelectSubmenu,
@@ -64,6 +65,7 @@ impl ActiveScreen {
             Self::GamefilterSubmenu => rust_i18n::t!("tui_title_gamefilter").into_owned(),
             Self::ExtendedSubmenu => rust_i18n::t!("tui_title_extended").into_owned(),
             Self::YoutubeWsSubmenu => rust_i18n::t!("tui_title_youtube_ws").into_owned(),
+            Self::DnsProxySubmenu => rust_i18n::t!("tui_title_dns_proxy").into_owned(),
             Self::TtlSubmenu => rust_i18n::t!("tui_title_ttl").into_owned(),
             Self::FakesSubmenu => rust_i18n::t!("tui_title_fakes").into_owned(),
             Self::FakesSelectSubmenu => rust_i18n::t!("menu_fakes_select_title").into_owned(),
@@ -283,6 +285,8 @@ pub enum ExtendedMenuState {
     /// to. Its own submenu, because there are four of them and cycling one row
     /// through all four would hide three.
     YoutubeWs,
+    /// Built-in ZapretDoH local DNS-over-HTTPS proxy (active only while zapret runs).
+    DnsProxy,
     /// Make this machine a gateway for another device. Linux-only: the
     /// forwarding and masquerade rules only exist there.
     #[cfg(target_os = "linux")]
@@ -292,9 +296,16 @@ pub enum ExtendedMenuState {
 
 impl ExtendedMenuState {
     #[cfg(target_os = "linux")]
-    pub const ALL: [Self; 5] = [Self::Ttl, Self::Fakes, Self::YoutubeWs, Self::Router, Self::Back];
+    pub const ALL: [Self; 6] = [
+        Self::Ttl,
+        Self::Fakes,
+        Self::YoutubeWs,
+        Self::DnsProxy,
+        Self::Router,
+        Self::Back,
+    ];
     #[cfg(not(target_os = "linux"))]
-    pub const ALL: [Self; 4] = [Self::Ttl, Self::Fakes, Self::YoutubeWs, Self::Back];
+    pub const ALL: [Self; 5] = [Self::Ttl, Self::Fakes, Self::YoutubeWs, Self::DnsProxy, Self::Back];
 
     pub fn next(self) -> Self {
         step_in(&Self::ALL, self, true)
@@ -637,6 +648,30 @@ impl VersionTarget {
 }
 
 #[derive(PartialEq, Clone, Copy, Debug)]
+pub enum DnsProxyMenuState {
+    Toggle,
+    Scope,
+    Upstream,
+    Back,
+}
+
+impl DnsProxyMenuState {
+    pub const ALL: [Self; 4] = [Self::Toggle, Self::Scope, Self::Upstream, Self::Back];
+
+    pub fn next(self) -> Self {
+        step_in(&Self::ALL, self, true)
+    }
+
+    pub fn prev(self) -> Self {
+        step_in(&Self::ALL, self, false)
+    }
+
+    pub fn index(self) -> usize {
+        position_in(&Self::ALL, self)
+    }
+}
+
+#[derive(PartialEq, Clone, Copy, Debug)]
 pub enum SolverMenuState {
     Preset,
     CustomDomains,
@@ -781,6 +816,13 @@ impl AppState {
                     self.youtube_ws_menu.next()
                 } else {
                     self.youtube_ws_menu.prev()
+                };
+            }
+            ActiveScreen::DnsProxySubmenu => {
+                self.dns_proxy_menu = if forward {
+                    self.dns_proxy_menu.next()
+                } else {
+                    self.dns_proxy_menu.prev()
                 };
             }
             ActiveScreen::TtlSubmenu => {

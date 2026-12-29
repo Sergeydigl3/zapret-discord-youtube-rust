@@ -12,6 +12,7 @@
 pub mod autotune_menu;
 #[cfg(target_os = "windows")]
 pub mod defender_menu;
+pub mod dns_proxy_menu;
 pub mod download_menu;
 pub mod download_submenu;
 pub mod extended_menu;

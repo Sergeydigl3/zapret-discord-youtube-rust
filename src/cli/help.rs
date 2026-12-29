@@ -150,6 +150,16 @@ fn youtube_ws_mode_names() -> String {
     zapret_wrapper::strategy::youtube_ws::YoutubeWsMode::valid_names().join(", ")
 }
 
+/// `--set-dns-upstream` choices, taken from `DnsUpstream::ALL`.
+fn dns_upstream_names() -> String {
+    zapret_wrapper::dns_proxy::DnsUpstream::valid_names().join(", ")
+}
+
+/// `--set-dns-scope` choices, taken from `DnsScope::ALL`.
+fn dns_scope_names() -> String {
+    zapret_wrapper::dns_proxy::DnsScope::valid_names().join(", ")
+}
+
 /// Autotune preset names, taken from the preset table.
 fn preset_names() -> String {
     zapret_wrapper::domains::PRESETS
@@ -238,6 +248,21 @@ fn settings_rows(command: &Command) -> Vec<HelpRow> {
             command,
             "set_fake_gamefilter",
             rust_i18n::t!("cli_opt_set_fake_gamefilter").replace("{list_flag}", "--list-fakes"),
+        ),
+        HelpRow::new(
+            command,
+            "set_dns_proxy",
+            rust_i18n::t!("cli_opt_set_dns_proxy").to_string(),
+        ),
+        HelpRow::new(
+            command,
+            "set_dns_upstream",
+            rust_i18n::t!("cli_opt_set_dns_upstream").replace("{providers}", &dns_upstream_names()),
+        ),
+        HelpRow::new(
+            command,
+            "set_dns_scope",
+            rust_i18n::t!("cli_opt_set_dns_scope").replace("{modes}", &dns_scope_names()),
         ),
     ]);
     rows

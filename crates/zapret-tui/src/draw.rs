@@ -32,9 +32,9 @@ use unicode_width::UnicodeWidthStr;
 
 use crate::menus::{self, Menu};
 use crate::state::{
-    ActiveScreen, AppState, AutotuneMenuState, AutotuneProtocolsState, DownloadDepsMenuState, DownloadSubmenuState,
-    ExtendedMenuState, FakesMenuState, GamefilterMenuState, MainMenuState, SolverMenuState, TtlMenuState,
-    YoutubeWsMenuState,
+    ActiveScreen, AppState, AutotuneMenuState, AutotuneProtocolsState, DnsProxyMenuState, DownloadDepsMenuState,
+    DownloadSubmenuState, ExtendedMenuState, FakesMenuState, GamefilterMenuState, MainMenuState, SolverMenuState,
+    TtlMenuState, YoutubeWsMenuState,
 };
 use crate::theme::Theme;
 use crate::views;
@@ -181,6 +181,7 @@ fn menu_for(app: &AppState) -> Menu {
         ActiveScreen::GamefilterSubmenu => menus::gamefilter_menu::render(app),
         ActiveScreen::ExtendedSubmenu => menus::extended_menu::render(app),
         ActiveScreen::YoutubeWsSubmenu => menus::youtube_ws_menu::render(app),
+        ActiveScreen::DnsProxySubmenu => menus::dns_proxy_menu::render(app),
         ActiveScreen::TtlSubmenu => menus::ttl_menu::render(app),
         ActiveScreen::FakesSubmenu => menus::fakes_menu::render(app),
         ActiveScreen::FakesSelectSubmenu => {
@@ -387,6 +388,7 @@ fn help_key(app: &AppState) -> &'static str {
             ExtendedMenuState::Ttl => "help_ttl",
             ExtendedMenuState::Fakes => "help_fakes",
             ExtendedMenuState::YoutubeWs => "help_youtube_ws",
+            ExtendedMenuState::DnsProxy => "help_dns_proxy",
             #[cfg(target_os = "linux")]
             ExtendedMenuState::Router => "help_router",
             ExtendedMenuState::Back => "help_back",
@@ -424,6 +426,12 @@ fn help_key(app: &AppState) -> &'static str {
         ActiveScreen::YoutubeWsSubmenu => match app.youtube_ws_menu {
             YoutubeWsMenuState::Back => "help_back",
             _ => "help_youtube_ws_sel",
+        },
+        ActiveScreen::DnsProxySubmenu => match app.dns_proxy_menu {
+            DnsProxyMenuState::Toggle => "help_dns_proxy_toggle",
+            DnsProxyMenuState::Scope => "help_dns_proxy_scope",
+            DnsProxyMenuState::Upstream => "help_dns_proxy_upstream",
+            DnsProxyMenuState::Back => "help_back",
         },
         #[cfg(target_os = "windows")]
         ActiveScreen::DefenderSubmenu => "help_def_sel",

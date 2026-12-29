@@ -9,7 +9,7 @@ description = "Framing of zapret-rust: everything that knows what a zapret strat
 zapret-core = { path = "../zapret-core" }
 zapret-fetch = { path = "../zapret-fetch" }
 zapret-gen = { path = "../zapret-gen" }
-nix = { version = "0.27", features = ["signal", "user", "fs"] }
+nix = { version = "0.27", features = ["signal", "user", "fs", "socket"] }
 regex = "1.10.2"
 rust-i18n = "4.1.0"
 ureq = "2.12.1"

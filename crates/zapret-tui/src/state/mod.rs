@@ -10,6 +10,7 @@ pub mod screens;
 use zapret_gen::Generation;
 use zapret_wrapper::autotune::{AutotuneConfig, AutotuneResults};
 use zapret_wrapper::config;
+use zapret_wrapper::dns_proxy::{DnsScope, DnsUpstream};
 use zapret_wrapper::domains;
 use zapret_wrapper::fakes::FakesState;
 use zapret_wrapper::lists::IpsetMode;
@@ -17,9 +18,9 @@ use zapret_wrapper::solver::{SolverConfig, SolverReport};
 use zapret_wrapper::strategy::youtube_ws::YoutubeWsMode;
 
 pub use screens::{
-    ActiveScreen, AutotuneMenuState, AutotuneProtocolsState, AutotuneReportTab, DownloadDepsMenuState,
-    DownloadSubmenuState, ExtendedMenuState, FakesMenuState, FakesSelectTarget, GamefilterMenuState, History,
-    MainMenuState, SolverMenuState, TtlMenuState, VersionTarget, YoutubeWsMenuState,
+    ActiveScreen, AutotuneMenuState, AutotuneProtocolsState, AutotuneReportTab, DnsProxyMenuState,
+    DownloadDepsMenuState, DownloadSubmenuState, ExtendedMenuState, FakesMenuState, FakesSelectTarget,
+    GamefilterMenuState, History, MainMenuState, SolverMenuState, TtlMenuState, VersionTarget, YoutubeWsMenuState,
 };
 
 #[cfg(target_os = "windows")]
@@ -70,6 +71,11 @@ pub struct AppState {
     /// field, and every read of a strategy goes back to it.
     pub youtube_ws: YoutubeWsMode,
     pub youtube_ws_menu: YoutubeWsMenuState,
+
+    pub dns_proxy: bool,
+    pub dns_upstream: DnsUpstream,
+    pub dns_scope: DnsScope,
+    pub dns_proxy_menu: DnsProxyMenuState,
 
     pub active_screen: ActiveScreen,
     /// Where the last frame put its rows, for the mouse to point at. Rebuilt by
@@ -216,6 +222,15 @@ impl AppState {
         let router_mode = saved_cfg.as_ref().is_some_and(|cfg| cfg.router);
 
         let youtube_ws = zapret_wrapper::strategy::youtube_ws::current();
+        let dns_proxy = saved_cfg.as_ref().is_some_and(|cfg| cfg.dns_proxy);
+        let dns_upstream = saved_cfg
+            .as_ref()
+            .and_then(|cfg| DnsUpstream::from_keyword(&cfg.dns_upstream))
+            .unwrap_or(DnsUpstream::Auto);
+        let dns_scope = saved_cfg
+            .as_ref()
+            .and_then(|cfg| DnsScope::from_keyword(&cfg.dns_scope))
+            .unwrap_or_default();
 
         let available_ipset_modes = zapret_wrapper::lists::get_available_modes();
         let current_ipset_mode = zapret_wrapper::lists::determine_current_mode();
@@ -246,6 +261,10 @@ impl AppState {
             udp_gamefilter,
             youtube_ws,
             youtube_ws_menu: YoutubeWsMenuState::for_mode(youtube_ws),
+            dns_proxy,
+            dns_upstream,
+            dns_scope,
+            dns_proxy_menu: DnsProxyMenuState::Toggle,
             active_screen: ActiveScreen::Main,
             hit: crate::mouse::HitMap::default(),
             history: History::default(),
@@ -346,6 +365,9 @@ impl AppState {
             self.tcp_gamefilter = cfg.gamefilter_tcp;
             self.udp_gamefilter = cfg.gamefilter_udp;
             self.dpi_desync_ttl = cfg.dpi_desync_ttl;
+            self.dns_proxy = cfg.dns_proxy;
+            self.dns_upstream = DnsUpstream::from_keyword(&cfg.dns_upstream).unwrap_or(DnsUpstream::Auto);
+            self.dns_scope = DnsScope::from_keyword(&cfg.dns_scope).unwrap_or_default();
         }
         self.youtube_ws = zapret_wrapper::strategy::youtube_ws::current();
         self.youtube_ws_menu = YoutubeWsMenuState::for_mode(self.youtube_ws);

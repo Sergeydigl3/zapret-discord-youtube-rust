@@ -17,6 +17,10 @@ pub fn render(app: &AppState) -> Menu {
         ),
         Row::new(rust_i18n::t!("menu_main_fakes")),
         Row::value(rust_i18n::t!("menu_extended_youtube_ws"), app.youtube_ws.name()),
+        Row::value(
+            rust_i18n::t!("menu_extended_dns_proxy"),
+            crate::menus::dns_proxy_menu::current_label(app),
+        ),
     ];
 
     #[cfg(target_os = "linux")]

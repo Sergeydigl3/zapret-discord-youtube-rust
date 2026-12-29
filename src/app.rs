@@ -90,6 +90,11 @@ fn run_inner(args: &Cli, force_headless: bool) {
     let mut use_ttl_from_config: Option<Option<u8>> = None;
     #[cfg(target_os = "linux")]
     let mut use_router_from_config: Option<bool> = None;
+    let mut use_dns_from_config: Option<(
+        bool,
+        zapret_wrapper::dns_proxy::DnsUpstream,
+        zapret_wrapper::dns_proxy::DnsScope,
+    )> = None;
     #[cfg(target_os = "linux")]
     let mut use_backend: ChosenBackend = LinuxBackend::Nftables;
     // Windows has no choice to remember, so nothing writes to it.
@@ -107,6 +112,10 @@ fn run_inner(args: &Cli, force_headless: bool) {
         use_gamefilter_tcp = cfg.gamefilter_tcp;
         use_gamefilter_udp = cfg.gamefilter_udp;
         use_ttl_from_config = Some(cfg.dpi_desync_ttl);
+        let upstream = zapret_wrapper::dns_proxy::DnsUpstream::from_keyword(&cfg.dns_upstream)
+            .unwrap_or(zapret_wrapper::dns_proxy::DnsUpstream::Auto);
+        let scope = zapret_wrapper::dns_proxy::DnsScope::from_keyword(&cfg.dns_scope).unwrap_or_default();
+        use_dns_from_config = Some((cfg.dns_proxy, upstream, scope));
         #[cfg(target_os = "linux")]
         {
             use_backend = LinuxBackend::from_config(&cfg.backend);
@@ -236,8 +245,14 @@ fn run_inner(args: &Cli, force_headless: bool) {
             Some(router) => req.with_router(router),
             None => req,
         };
+        let req = match use_dns_from_config {
+            Some((enabled, upstream, scope)) => req.with_dns_proxy(enabled, upstream, scope),
+            None => req,
+        };
         #[cfg(target_os = "linux")]
-        let req = req.with_interface(&use_interface);
+        let req = req
+            .with_interface(&use_interface)
+            .with_backend_name(use_backend.to_config());
         run::run_foreground(&req, backend.as_ref());
 
         thread::sleep(Duration::from_millis(100));

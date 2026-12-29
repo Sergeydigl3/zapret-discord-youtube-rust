@@ -22,6 +22,9 @@ pub struct RunConfig {
     pub active_discord_fake: String,
     pub active_gamefilter_fake: String,
     pub dpi_desync_ttl: Option<u8>,
+    pub dns_proxy: bool,
+    pub dns_upstream: String,
+    pub dns_scope: String,
 }
 
 impl Default for RunConfig {
@@ -38,6 +41,9 @@ impl Default for RunConfig {
             active_discord_fake: "quic_initial_steamcommunity_com.bin".to_string(),
             active_gamefilter_fake: "quic_initial_4pda_to.bin".to_string(),
             dpi_desync_ttl: None,
+            dns_proxy: false,
+            dns_upstream: "auto".to_string(),
+            dns_scope: "lists".to_string(),
         }
     }
 }
@@ -65,6 +71,9 @@ pub fn load_config(file: &str) -> Result<RunConfig, String> {
             "active_discord_fake" => cfg.active_discord_fake = value.trim().to_string(),
             "active_gamefilter_fake" => cfg.active_gamefilter_fake = value.trim().to_string(),
             "dpi_desync_ttl" => cfg.dpi_desync_ttl = value.trim().parse::<u8>().ok(),
+            "dns_proxy" if value == "true" => cfg.dns_proxy = true,
+            "dns_upstream" => cfg.dns_upstream = value.trim().to_string(),
+            "dns_scope" => cfg.dns_scope = value.trim().to_string(),
             _ => {}
         }
     }
@@ -89,6 +98,9 @@ fn default_config_lines() -> Vec<&'static str> {
         "active_discord_fake=quic_initial_steamcommunity_com.bin",
         "active_gamefilter_fake=quic_initial_4pda_to.bin",
         "dpi_desync_ttl=",
+        "dns_proxy=false",
+        "dns_upstream=auto",
+        "dns_scope=lists",
     ]);
     lines
 }
@@ -116,9 +128,9 @@ pub fn save_config_to(path: &std::path::Path, cfg: &RunConfig) -> Result<(), Str
     #[cfg(target_os = "linux")]
     content.push_str(&format!("interface={}\nrouter={}\n", cfg.interface, cfg.router));
     content.push_str(&format!(
-        "strategy={}\ngamefiltertcp={}\ngamefilterudp={}\nbackend={}\nactive_discord_fake={}\nactive_gamefilter_fake={}\ndpi_desync_ttl={}\n",
+        "strategy={}\ngamefiltertcp={}\ngamefilterudp={}\nbackend={}\nactive_discord_fake={}\nactive_gamefilter_fake={}\ndpi_desync_ttl={}\ndns_proxy={}\ndns_upstream={}\ndns_scope={}\n",
         cfg.strategy, cfg.gamefilter_tcp, cfg.gamefilter_udp, cfg.backend, cfg.active_discord_fake,
-        cfg.active_gamefilter_fake, ttl,
+        cfg.active_gamefilter_fake, ttl, cfg.dns_proxy, cfg.dns_upstream, cfg.dns_scope,
     ));
     fs::write(path, &content).map_err(|e| format!("Cannot write config '{}': {}", path.display(), e))?;
     Ok(())
@@ -136,6 +148,16 @@ pub fn save_ttl(ttl: Option<u8>) -> Result<(), String> {
     let path = config_path();
     let mut cfg = load_config(&path.to_string_lossy()).unwrap_or_default();
     cfg.dpi_desync_ttl = ttl;
+    save_config(&cfg)
+}
+
+/// Persist ZapretDoH DNS proxy settings.
+pub fn save_dns_proxy(enabled: bool, upstream: &str, scope: &str) -> Result<(), String> {
+    let path = config_path();
+    let mut cfg = load_config(&path.to_string_lossy()).unwrap_or_default();
+    cfg.dns_proxy = enabled;
+    cfg.dns_upstream = upstream.to_string();
+    cfg.dns_scope = scope.to_string();
     save_config(&cfg)
 }
 

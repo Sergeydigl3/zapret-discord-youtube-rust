@@ -13,6 +13,7 @@ use zapret_core::firewall::{FirewallBackend, QuietGuard};
 use crate::autotune::cancel::{is_cancelled, reset_cancel, trigger_cancel};
 use crate::autotune::storage::{restore_ipset, save_ipset, set_ipset_any};
 use crate::autotune::LogLevel;
+use crate::dns_proxy::{self, DnsUpstream};
 use crate::fakes::{self, FakeTarget};
 use crate::strategy::youtube_ws::{self, YoutubeWsMode};
 
@@ -234,7 +235,7 @@ pub fn run_solver(
     }
 
     let all_strategies = crate::strategy::get_strategies();
-    let plan = planner::build_plan(&profile, &diagnoses, &all_strategies, config);
+    let mut plan = planner::build_plan(&profile, &diagnoses, &all_strategies, config);
 
     // Check if everything already passed without zapret.
     let blocked_count = diagnoses.iter().filter(|d| d.is_blocked()).count();
@@ -257,29 +258,109 @@ pub fn run_solver(
         return report;
     }
 
-    // Diagnose-only mode or nothing DPI-solvable (e.g. pure IP blackhole or DNS-only).
+    let mut attempts: Vec<TacticAttempt> = Vec::new();
+    let mut best_dns_upstream: Option<DnsUpstream> = None;
+
+    // ------------------------------------------------------------------
+    // Phase 1.5: DNS Auto-Solver (benchmark DoH upstreams for ZapretDoH)
+    // ------------------------------------------------------------------
+    if !config.diagnose_only && !plan.dns_affected_domains.is_empty() {
+        emit.phase(rust_i18n::t!("solver_phase_dns"));
+        let probe_domain = &plan.dns_affected_domains[0];
+        let bench = dns_proxy::benchmark_upstreams(probe_domain);
+        for item in &bench {
+            let level = if item.ok { LogLevel::Good } else { LogLevel::Bad };
+            emit.log(
+                level,
+                format!(
+                    "DoH {}: {} ({})",
+                    item.upstream.display_name(),
+                    if item.ok { "OK" } else { "FAIL" },
+                    item.detail
+                ),
+            );
+            attempts.push(TacticAttempt {
+                name: format!("ZapretDoH: {}", item.upstream.display_name()),
+                passed: usize::from(item.ok),
+                total: 1,
+                detail: format!("{} • {}", probe_domain, item.detail),
+            });
+        }
+        if let Some(winner) = bench.iter().find(|b| b.ok) {
+            best_dns_upstream = Some(winner.upstream);
+            emit.log(
+                LogLevel::Good,
+                rust_i18n::t!("solver_log_dns_winner")
+                    .replace("{name}", winner.upstream.display_name())
+                    .replace("{ms}", &winner.latency_ms.to_string()),
+            );
+        } else {
+            // Every DoH provider failed — fall back to manual DNS advice.
+            plan.manual_advice
+                .push(planner::build_dns_advice(&plan.dns_affected_domains));
+        }
+        if !emit.tick() {
+            return cancelled_report(&profile, diagnoses, attempts, started);
+        }
+    }
+
+    // Diagnose-only mode or nothing DPI-solvable (e.g. pure DNS-only fix, IP blackhole, or no strategies).
     if config.diagnose_only || plan.solvable_indices.is_empty() || plan.candidate_strategies.is_empty() {
         let mut auto_fixes = Vec::new();
+        if let Some(upstream) = best_dns_upstream {
+            auto_fixes.push(AutoFix::EnableDnsProxy(upstream));
+        }
         #[cfg(target_os = "linux")]
         if plan.needs_openh264_fix {
             auto_fixes.push(AutoFix::FixDiscordOpenh264);
         }
-        let summary = if config.diagnose_only {
-            rust_i18n::t!("solver_summary_diagnose_only").into_owned()
-        } else if plan.solvable_indices.is_empty() {
-            rust_i18n::t!("solver_summary_manual_only").into_owned()
+
+        let doh_fixed_count = if best_dns_upstream.is_some() {
+            diagnoses.iter().filter(|d| d.fixed_by_doh_alone).count()
         } else {
-            rust_i18n::t!("solver_summary_no_strategies").into_owned()
+            0
+        };
+        let verified_passed = profile.targets.len().saturating_sub(blocked_count) + doh_fixed_count;
+
+        let (verdict, summary) = if config.diagnose_only {
+            (
+                SolverVerdict::ManualActionRequired,
+                rust_i18n::t!("solver_summary_diagnose_only").into_owned(),
+            )
+        } else if !auto_fixes.is_empty() && verified_passed == profile.targets.len() {
+            (
+                SolverVerdict::Solved,
+                rust_i18n::t!("solver_summary_solved")
+                    .replace("{passed}", &verified_passed.to_string())
+                    .replace("{total}", &profile.targets.len().to_string()),
+            )
+        } else if !auto_fixes.is_empty() && doh_fixed_count > 0 {
+            (
+                SolverVerdict::PartiallySolved,
+                rust_i18n::t!("solver_summary_partial")
+                    .replace("{passed}", &verified_passed.to_string())
+                    .replace("{total}", &profile.targets.len().to_string()),
+            )
+        } else if plan.solvable_indices.is_empty() {
+            (
+                SolverVerdict::ManualActionRequired,
+                rust_i18n::t!("solver_summary_manual_only").into_owned(),
+            )
+        } else {
+            (
+                SolverVerdict::ManualActionRequired,
+                rust_i18n::t!("solver_summary_no_strategies").into_owned(),
+            )
         };
         emit.log(LogLevel::Info, &summary);
         let report = SolverReport {
             preset_name: profile.name,
-            verdict: SolverVerdict::ManualActionRequired,
+            verdict,
             diagnoses,
-            attempts: Vec::new(),
+            attempts,
             auto_fixes,
             manual_advice: plan.manual_advice,
-            verified_passed: profile.targets.len().saturating_sub(blocked_count),
+            verified_passed,
             verified_total: profile.targets.len(),
             elapsed_secs: started.elapsed().as_secs(),
             summary,
@@ -310,7 +391,6 @@ pub fn run_solver(
     }
 
     let solvable_total = plan.solvable_indices.len();
-    let mut attempts: Vec<TacticAttempt> = Vec::new();
     let mut best: Option<BestSolution> = None;
 
     emit.phase(rust_i18n::t!("solver_phase_strategies"));
@@ -631,7 +711,7 @@ pub fn run_solver(
     // ------------------------------------------------------------------
     // Phase 5: Assemble Verdict & Report
     // ------------------------------------------------------------------
-    let report = finalize_report(&profile, diagnoses, attempts, plan, best, started);
+    let report = finalize_report(&profile, diagnoses, attempts, plan, best, best_dns_upstream, started);
     let _ = save_report_file(&report);
     report
 }
@@ -752,15 +832,24 @@ fn finalize_report(
     attempts: Vec<TacticAttempt>,
     plan: SolvePlan,
     best: Option<BestSolution>,
+    best_dns_upstream: Option<DnsUpstream>,
     started: Instant,
 ) -> SolverReport {
     let already_ok = diagnoses.iter().filter(|d| !d.is_blocked()).count();
+    let doh_fixed_alone = if best_dns_upstream.is_some() {
+        diagnoses.iter().filter(|d| d.fixed_by_doh_alone).count()
+    } else {
+        0
+    };
     let solvable_total = plan.solvable_indices.len();
     let best_passed = best.as_ref().map_or(0, |b| b.passed);
-    let verified_passed = already_ok + best_passed;
+    let verified_passed = already_ok + doh_fixed_alone + best_passed;
     let verified_total = diagnoses.len();
 
     let mut auto_fixes = Vec::new();
+    if let Some(upstream) = best_dns_upstream {
+        auto_fixes.push(AutoFix::EnableDnsProxy(upstream));
+    }
     if let Some(ref sol) = best {
         if sol.passed > 0 {
             auto_fixes.push(AutoFix::SetStrategy(sol.strategy.clone()));
@@ -884,6 +973,15 @@ pub fn apply_fixes(fixes: &[AutoFix]) -> Result<Vec<String>, String> {
                 cfg_dirty = true;
                 applied.push(fix.describe());
             }
+            AutoFix::EnableDnsProxy(upstream) => {
+                cfg.dns_proxy = true;
+                cfg.dns_upstream = upstream.keyword().to_string();
+                if cfg.dns_scope.is_empty() {
+                    cfg.dns_scope = dns_proxy::DnsScope::Lists.keyword().to_string();
+                }
+                cfg_dirty = true;
+                applied.push(fix.describe());
+            }
             AutoFix::SetTtl(ttl) => {
                 cfg.dpi_desync_ttl = *ttl;
                 cfg_dirty = true;
@@ -967,7 +1065,7 @@ pub fn format_report_dump(report: &SolverReport) -> String {
             .map(|v| v.to_string())
             .unwrap_or_else(|| "auto".to_string());
         out.push_str(&format!(
-            "Config: strategy={} | ttl={} | gf_tcp={} | gf_udp={} | yt_ws={} | ipset={}\n",
+            "Config: strategy={} | ttl={} | gf_tcp={} | gf_udp={} | yt_ws={} | dns_proxy={}({}/{}) | ipset={}\n",
             if cfg.strategy.is_empty() {
                 "<none>"
             } else {
@@ -977,6 +1075,9 @@ pub fn format_report_dump(report: &SolverReport) -> String {
             cfg.gamefilter_tcp,
             cfg.gamefilter_udp,
             youtube_ws::current().name(),
+            cfg.dns_proxy,
+            cfg.dns_upstream,
+            cfg.dns_scope,
             crate::lists::determine_current_mode().keyword(),
         ));
     }

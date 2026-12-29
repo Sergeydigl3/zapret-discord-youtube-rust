@@ -6,6 +6,7 @@
 use std::net::IpAddr;
 
 use crate::autotune::LogLevel;
+use crate::dns_proxy::DnsUpstream;
 use crate::strategy::youtube_ws::YoutubeWsMode;
 
 /// High-level blocking group (see `BlockTypes.md`).
@@ -324,10 +325,10 @@ impl DomainDiagnosis {
 
     /// Cleanest IPs to probe during strategy testing: prefer DoH IPs when DNS is broken.
     pub fn effective_ips(&self) -> Vec<IpAddr> {
-        if self.primary_symptom.is_dns_issue() || self.has_symptom(BlockSymptom::DnsPoisoning) {
-            if !self.doh_ips.is_empty() {
-                return self.doh_ips.clone();
-            }
+        if (self.primary_symptom.is_dns_issue() || self.has_symptom(BlockSymptom::DnsPoisoning))
+            && !self.doh_ips.is_empty()
+        {
+            return self.doh_ips.clone();
         }
         if !self.system_ips.is_empty() {
             self.system_ips.clone()
@@ -350,6 +351,7 @@ pub struct TacticAttempt {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AutoFix {
     SetStrategy(String),
+    EnableDnsProxy(DnsUpstream),
     SetTtl(Option<u8>),
     SetGamefilter {
         tcp: Option<bool>,
@@ -367,6 +369,7 @@ impl AutoFix {
     pub fn describe(&self) -> String {
         match self {
             Self::SetStrategy(s) => rust_i18n::t!("solver_fix_strategy").replace("{}", s),
+            Self::EnableDnsProxy(u) => rust_i18n::t!("solver_fix_dns_proxy").replace("{}", u.display_name()),
             Self::SetTtl(Some(ttl)) => rust_i18n::t!("solver_fix_ttl").replace("{}", &ttl.to_string()),
             Self::SetTtl(None) => rust_i18n::t!("solver_fix_ttl_auto").into_owned(),
             Self::SetGamefilter { tcp, udp } => {

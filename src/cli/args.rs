@@ -173,6 +173,30 @@ pub struct SettingsArgs {
         help = "Use FILE for the gamefilter UDP fake payload"
     )]
     pub set_fake_gamefilter: Option<String>,
+
+    #[arg(
+        long = "set-dns-proxy",
+        value_name = "ON|OFF",
+        num_args = 0..=1,
+        default_missing_value = "on",
+        value_parser = super::parse_toggle,
+        help = "Persist ZapretDoH built-in DNS-over-HTTPS proxy"
+    )]
+    pub set_dns_proxy: Option<bool>,
+
+    #[arg(
+        long = "set-dns-upstream",
+        value_name = "PROVIDER",
+        help = "Persist ZapretDoH upstream (auto, cloudflare, google, quad9, adguard, mullvad)"
+    )]
+    pub set_dns_upstream: Option<String>,
+
+    #[arg(
+        long = "set-dns-scope",
+        value_name = "MODE",
+        help = "Persist ZapretDoH scope: lists (Split-DNS, hostlists only) or all"
+    )]
+    pub set_dns_scope: Option<String>,
 }
 
 impl SettingsArgs {
@@ -192,6 +216,9 @@ impl SettingsArgs {
             || self.set_ttl.is_some()
             || self.set_fake_discord.is_some()
             || self.set_fake_gamefilter.is_some()
+            || self.set_dns_proxy.is_some()
+            || self.set_dns_upstream.is_some()
+            || self.set_dns_scope.is_some()
     }
 }
 

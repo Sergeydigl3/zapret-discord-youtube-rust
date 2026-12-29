@@ -34,6 +34,11 @@ pub struct RunRequest {
     /// Router mode from an explicit `--config` file, when one was given.
     #[cfg(target_os = "linux")]
     pub router: Option<bool>,
+    /// ZapretDoH override `(enabled, upstream, scope)` from an explicit `--config` file.
+    pub dns_proxy: Option<(bool, crate::dns_proxy::DnsUpstream, crate::dns_proxy::DnsScope)>,
+    /// Firewall backend name on Linux (for matching nftables vs iptables DNS redirect).
+    #[cfg(target_os = "linux")]
+    pub backend_name: Option<String>,
 }
 
 impl RunRequest {
@@ -49,6 +54,9 @@ impl RunRequest {
             ttl_from_config: None,
             #[cfg(target_os = "linux")]
             router: None,
+            dns_proxy: None,
+            #[cfg(target_os = "linux")]
+            backend_name: None,
         }
     }
 
@@ -78,6 +86,24 @@ impl RunRequest {
     #[cfg(target_os = "linux")]
     pub fn with_router(mut self, router: bool) -> Self {
         self.router = Some(router);
+        self
+    }
+
+    /// Override ZapretDoH settings for this run.
+    pub fn with_dns_proxy(
+        mut self,
+        enabled: bool,
+        upstream: crate::dns_proxy::DnsUpstream,
+        scope: crate::dns_proxy::DnsScope,
+    ) -> Self {
+        self.dns_proxy = Some((enabled, upstream, scope));
+        self
+    }
+
+    /// Record the chosen Linux firewall backend name (e.g. `nftables` or `iptables`).
+    #[cfg(target_os = "linux")]
+    pub fn with_backend_name(mut self, backend: &str) -> Self {
+        self.backend_name = Some(backend.to_string());
         self
     }
 }

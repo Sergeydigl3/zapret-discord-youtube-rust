@@ -10,7 +10,7 @@ pub fn render(app: &AppState) -> Menu {
     let preset_val = format!("< {} >", app.solver_config.preset.display_name());
 
     let custom_val = if app.solver_domains_editing {
-        let caret = if app.solver_custom_domains_input.len() % 2 == 0 {
+        let caret = if app.solver_custom_domains_input.len().is_multiple_of(2) {
             "_"
         } else {
             " "

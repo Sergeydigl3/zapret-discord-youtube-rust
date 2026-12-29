@@ -16,7 +16,7 @@
 //! L4  autotune, solver
 //! L3  run, plan, service, diagnose
 //! L2  lists, strategy
-//! L1  config, defender, discord, domains, fakes, platform, router
+//! L1  config, defender, discord, dns_proxy, domains, fakes, platform, router
 //! L0  paths
 //! ```
 //!
@@ -37,6 +37,7 @@ pub mod paths;
 pub mod config;
 pub mod defender;
 pub mod discord;
+pub mod dns_proxy;
 pub mod domains;
 pub mod fakes;
 pub mod platform;

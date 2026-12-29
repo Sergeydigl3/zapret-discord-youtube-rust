@@ -237,6 +237,27 @@ fn apply_settings(args: &Cli) -> Result<(), String> {
     if let Some(file) = &args.settings.set_fake_gamefilter {
         set_fake(file, FakeTarget::GameUdp, &mut cfg)?;
     }
+    if let Some(enabled) = args.settings.set_dns_proxy {
+        cfg.dns_proxy = enabled;
+    }
+    if let Some(provider) = &args.settings.set_dns_upstream {
+        let parsed = zapret_wrapper::dns_proxy::DnsUpstream::from_keyword(provider).ok_or_else(|| {
+            rust_i18n::t!("cli_err_dns_upstream").replace("{}", provider).replace(
+                "{valid}",
+                &zapret_wrapper::dns_proxy::DnsUpstream::valid_names().join(", "),
+            )
+        })?;
+        cfg.dns_upstream = parsed.keyword().to_string();
+    }
+    if let Some(scope) = &args.settings.set_dns_scope {
+        let parsed = zapret_wrapper::dns_proxy::DnsScope::from_keyword(scope).ok_or_else(|| {
+            rust_i18n::t!("cli_err_dns_scope").replace("{}", scope).replace(
+                "{valid}",
+                &zapret_wrapper::dns_proxy::DnsScope::valid_names().join(", "),
+            )
+        })?;
+        cfg.dns_scope = parsed.keyword().to_string();
+    }
 
     config::save_config_to(&path, &cfg)
 }

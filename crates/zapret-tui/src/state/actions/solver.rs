@@ -67,11 +67,10 @@ pub fn cycle(app: &mut AppState, forward: bool) {
                 }
             }
         },
-        ActiveScreen::SolverResultsSubmenu => {
-            if forward {
-                apply_report_fixes(app);
-            }
+        ActiveScreen::SolverResultsSubmenu if forward => {
+            apply_report_fixes(app);
         }
+        ActiveScreen::SolverResultsSubmenu => {}
         _ => {}
     }
 }

@@ -74,6 +74,8 @@ pub fn run_foreground(req: &RunRequest, backend: &dyn FirewallBackend) {
     term.push(run_msg.clone());
     println!("{}", run_msg);
 
+    start_dns_proxy_if_enabled(req, &mut term);
+
     if !outcome.output.is_empty() {
         term.push(outcome.output.clone());
         print!("{}", outcome.output);
@@ -178,6 +180,7 @@ pub fn stop(backend: &dyn FirewallBackend) {
         println!("{}", msg);
     }
     daemon::stop(backend);
+    crate::dns_proxy::stop();
     stop_router();
     crate::diagnose::log_stop(&terms);
 }
@@ -190,8 +193,45 @@ pub fn stop(backend: &dyn FirewallBackend) {
 pub fn stop_quiet(backend: &dyn FirewallBackend) {
     let terms = stop_terms();
     daemon::stop(backend);
+    crate::dns_proxy::stop();
     stop_router();
     crate::diagnose::log_stop(&terms);
+}
+
+fn start_dns_proxy_if_enabled(req: &RunRequest, term: &mut Vec<String>) {
+    let (enabled, upstream, scope) = req.dns_proxy.unwrap_or_else(crate::dns_proxy::configured);
+    if !enabled {
+        return;
+    }
+
+    #[cfg(target_os = "linux")]
+    let res = {
+        let backend_name = req.backend_name.clone().unwrap_or_else(|| {
+            crate::config::load_config(&crate::paths::config_path().to_string_lossy())
+                .map(|c| c.backend)
+                .unwrap_or_else(|_| "nftables".to_string())
+        });
+        let router = req.router.unwrap_or_else(crate::router::enabled);
+        crate::dns_proxy::start(upstream, scope, &backend_name, router)
+    };
+    #[cfg(not(target_os = "linux"))]
+    let res = crate::dns_proxy::start(upstream, scope);
+
+    match res {
+        Ok(started) => {
+            let msg = rust_i18n::t!("msg_dns_proxy_started")
+                .replace("{addr}", &started.listen_addr.to_string())
+                .replace("{upstream}", started.upstream.display_name())
+                .replace("{scope}", started.scope.keyword());
+            term.push(msg.clone());
+            println!("{}", msg);
+        }
+        Err(e) => {
+            let msg = format!("{}{}", rust_i18n::t!("msg_err_dns_proxy"), e);
+            term.push(msg.clone());
+            println!("{}", msg);
+        }
+    }
 }
 
 /// Hand the network back the way it was found. No-op without router mode.

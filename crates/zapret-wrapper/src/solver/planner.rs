@@ -11,6 +11,8 @@ use super::types::{BlockSymptom, DomainDiagnosis, ManualAdvice, SolverConfig, So
 pub struct SolvePlan {
     /// Indices into `profile.targets` / `diagnoses` that zapret tactics can improve.
     pub solvable_indices: Vec<usize>,
+    /// Domains affected by DNS poisoning/hijacking/NXDOMAIN (A1-A3) for ZapretDoH auto-solving.
+    pub dns_affected_domains: Vec<String>,
     /// Domains missing from hostlists (D1) that should be temporarily added during tests.
     pub missing_user_domains: Vec<String>,
     /// Ordered list of strategy filenames to try (diverse classes first).
@@ -105,7 +107,10 @@ pub fn build_plan(
     let needs_openh264_fix = false;
 
     let mut manual_advice = Vec::new();
-    if !dns_domains.is_empty() {
+    // Only emit manual DNS instructions upfront when in diagnose-only mode;
+    // in full solve mode, the DNS Auto-Solver benchmarks DoH servers and emits
+    // AutoFix::EnableDnsProxy (falling back to manual advice only if every DoH fails).
+    if !dns_domains.is_empty() && config.diagnose_only {
         manual_advice.push(build_dns_advice(&dns_domains));
     }
     if !ipv6_domains.is_empty() {
@@ -120,6 +125,7 @@ pub fn build_plan(
 
     SolvePlan {
         solvable_indices,
+        dns_affected_domains: dns_domains,
         missing_user_domains,
         candidate_strategies,
         try_youtube_ws,
@@ -210,7 +216,7 @@ pub fn select_diverse_strategies(preset: SolverPresetKind, all_strategies: &[Str
     picked
 }
 
-fn build_dns_advice(domains: &[String]) -> ManualAdvice {
+pub(crate) fn build_dns_advice(domains: &[String]) -> ManualAdvice {
     let mut steps = vec![
         rust_i18n::t!("solver_advice_dns_affected").replace("{}", &domains.join(", ")),
         rust_i18n::t!("solver_advice_dns_browser").into_owned(),
@@ -307,8 +313,9 @@ mod tests {
         ];
         let plan = build_plan(&profile, &diagnoses, &strategies, &SolverConfig::default());
         assert_eq!(plan.solvable_indices, vec![2]);
+        assert_eq!(plan.dns_affected_domains, vec!["telegram.org".to_string()]);
         assert_eq!(plan.missing_user_domains, vec!["x.com".to_string()]);
-        assert_eq!(plan.manual_advice.len(), 2); // DNS + IP blackhole
+        assert_eq!(plan.manual_advice.len(), 1); // IP blackhole (DNS is auto-solved via ZapretDoH)
     }
 
     #[test]

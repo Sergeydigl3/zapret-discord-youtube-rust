@@ -14,6 +14,7 @@
 //! file.
 
 mod autotune;
+mod dns_proxy;
 mod download;
 mod extended;
 mod fakes;
@@ -50,6 +51,7 @@ pub fn on_activate(app: &mut AppState) {
         ActiveScreen::GamefilterSubmenu => gamefilter::activate(app),
         ActiveScreen::ExtendedSubmenu => extended::activate(app),
         ActiveScreen::YoutubeWsSubmenu => youtube_ws::activate(app),
+        ActiveScreen::DnsProxySubmenu => dns_proxy::activate(app),
         ActiveScreen::TtlSubmenu => ttl::activate(app),
         ActiveScreen::FakesSubmenu | ActiveScreen::FakesSelectSubmenu => fakes::activate(app),
         ActiveScreen::ServiceSubmenu => service::activate(app),
@@ -89,6 +91,7 @@ pub fn on_cycle(app: &mut AppState, forward: bool) {
                 on_activate(app);
             }
         }
+        ActiveScreen::DnsProxySubmenu => dns_proxy::cycle(app, forward),
         ActiveScreen::TtlSubmenu => ttl::cycle(app, forward),
         ActiveScreen::FakesSubmenu | ActiveScreen::FakesSelectSubmenu => fakes::cycle(app, forward),
         ActiveScreen::ServiceSubmenu => {
