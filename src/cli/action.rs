@@ -61,9 +61,11 @@ pub enum Action {
     ShowConfig,
     Status,
     ShowAutotuneResults,
+    ShowSolverReport,
     EditList(String),
     EditDomains(String),
     Autotune,
+    Solve { diagnose_only: bool },
     TtlAutopick,
     Service(ServiceAction),
     Defender(DefenderAction),
@@ -83,6 +85,7 @@ impl Action {
             | Self::DownloadDefaults
             | Self::Autotune
             | Self::TtlAutopick => true,
+            Self::Solve { diagnose_only } => !diagnose_only,
             Self::Service(action) => !matches!(action, ServiceAction::Status),
             Self::Defender(action) => {
                 #[cfg(target_os = "windows")]
@@ -118,9 +121,11 @@ impl Action {
             Self::ShowConfig => "--show-config",
             Self::Status => "--status",
             Self::ShowAutotuneResults => "--autotune-results",
+            Self::ShowSolverReport => "--solver-report",
             Self::EditList(_) => "--edit-list",
             Self::EditDomains(_) => "--edit-domains",
             Self::Autotune => "--autotune",
+            Self::Solve { .. } => "--solve",
             Self::TtlAutopick => "--ttl-autopick",
             Self::Service(action) => action.label(),
             Self::Defender(action) => action.label(),

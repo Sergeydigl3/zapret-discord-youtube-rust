@@ -16,7 +16,7 @@ use std::sync::mpsc::RecvTimeoutError;
 
 use crate::draw::draw;
 use crate::event::{drain_events, EventReader};
-use crate::jobs::{start_autotune, start_ttl, JobOutcome};
+use crate::jobs::{start_autotune, start_solver, start_ttl, JobOutcome};
 use crate::state::actions;
 use crate::state::{ActiveScreen, AppState};
 use crate::tasks;
@@ -123,6 +123,16 @@ fn finish_job(app: &mut AppState) {
                 rust_i18n::t!("autotune_done").into_owned()
             });
         }
+        JobOutcome::Solver(report, cancelled) => {
+            app.solver_report = Some(*report);
+            app.solver_report_scroll = 0;
+            app.open(ActiveScreen::SolverResultsSubmenu);
+            app.status_message = Some(if cancelled {
+                rust_i18n::t!("solver_summary_cancelled").into_owned()
+            } else {
+                rust_i18n::t!("solver_done").into_owned()
+            });
+        }
         JobOutcome::Ttl(Ok(ttl)) => {
             let _ = zapret_wrapper::config::save_ttl(Some(ttl));
             app.dpi_desync_ttl = Some(ttl);
@@ -180,6 +190,11 @@ fn dispatch(
         app.job = Some(start_ttl(app));
     }
 
+    if app.should_run_solver {
+        app.should_run_solver = false;
+        app.job = Some(start_solver(app));
+    }
+
     Ok(())
 }
 
@@ -212,11 +227,41 @@ fn handle_key(app: &mut AppState, code: KeyCode) {
         }
         return;
     }
+    if app.solver_domains_editing {
+        match code {
+            KeyCode::Char(c)
+                if c.is_ascii_alphanumeric()
+                    || matches!(c, '.' | '-' | '_' | ',' | ';' | ' ' | ':' | '/') =>
+            {
+                app.solver_custom_domains_input.push(c);
+            }
+            KeyCode::Backspace => {
+                app.solver_custom_domains_input.pop();
+            }
+            KeyCode::Enter => {
+                app.solver_domains_editing = false;
+                if !app.solver_custom_domains_input.trim().is_empty() {
+                    app.solver_config.preset = zapret_wrapper::solver::SolverPresetKind::Custom;
+                }
+            }
+            KeyCode::Esc => {
+                app.solver_domains_editing = false;
+            }
+            _ => {}
+        }
+        return;
+    }
     match code {
         KeyCode::Up | KeyCode::Char('k') => app.prev_menu(),
         KeyCode::Down | KeyCode::Char('j') => app.next_menu(),
         KeyCode::PageUp if app.active_screen == ActiveScreen::AutotuneResultsSubmenu => app.scroll_report(false, PAGE),
         KeyCode::PageDown if app.active_screen == ActiveScreen::AutotuneResultsSubmenu => app.scroll_report(true, PAGE),
+        KeyCode::PageUp if app.active_screen == ActiveScreen::SolverResultsSubmenu => {
+            app.scroll_solver_report(false, PAGE)
+        }
+        KeyCode::PageDown if app.active_screen == ActiveScreen::SolverResultsSubmenu => {
+            app.scroll_solver_report(true, PAGE)
+        }
         KeyCode::Tab if app.active_screen == ActiveScreen::AutotuneResultsSubmenu => app.switch_report_tab(true),
         KeyCode::BackTab if app.active_screen == ActiveScreen::AutotuneResultsSubmenu => app.switch_report_tab(false),
         KeyCode::Left | KeyCode::Char('h') => actions::on_cycle(app, false),

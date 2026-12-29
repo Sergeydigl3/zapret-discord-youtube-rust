@@ -17,6 +17,7 @@ use ratatui::Frame;
 use unicode_width::UnicodeWidthStr;
 use zapret_wrapper::autotune::{LogLevel, SweepEvent};
 use zapret_wrapper::domains::TtlEvent;
+use zapret_wrapper::solver::SolverEvent;
 
 use crate::theme::Theme;
 
@@ -131,6 +132,26 @@ impl ProgressView {
                 }
             }
             SweepEvent::Log { level, text } => self.push(probe_line(level, &text)),
+        }
+    }
+
+    /// Fold one Solver event into the picture.
+    pub fn apply_solver(&mut self, event: SolverEvent) {
+        match event {
+            SolverEvent::Phase(name) => {
+                self.phase = name.clone();
+                self.push(Line::from(Span::styled(
+                    format!(" ▸ {}", name),
+                    Style::default().fg(Color::Magenta).add_modifier(Modifier::BOLD),
+                )));
+            }
+            SolverEvent::Step { done, total } => {
+                self.done = done;
+                if total > 0 {
+                    self.total = total;
+                }
+            }
+            SolverEvent::Log { level, text } => self.push(probe_line(level, &text)),
         }
     }
 

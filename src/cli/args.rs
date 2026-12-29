@@ -31,6 +31,8 @@ pub struct Cli {
     #[command(flatten)]
     pub autotune: AutotuneArgs,
     #[command(flatten)]
+    pub solver: SolverArgs,
+    #[command(flatten)]
     pub service: ServiceArgs,
     #[command(flatten)]
     pub defender: DefenderArgs,
@@ -265,6 +267,9 @@ pub struct InspectArgs {
 
     #[arg(long = "autotune-results", help = "Print the last autotune report")]
     pub autotune_results: bool,
+
+    #[arg(long = "solver-report", help = "Print the last Solver report")]
+    pub solver_report: bool,
 }
 
 /// Opening a list or domain file in the user's editor.
@@ -326,6 +331,48 @@ impl AutotuneArgs {
             || self.autotune_strategies.is_some()
             || self.autotune_requests.is_some()
             || self.autotune_protocols.is_some()
+    }
+}
+
+/// The Solver (diagnose blocking type and test targeted tactics).
+#[derive(Args, Debug, Clone)]
+pub struct SolverArgs {
+    #[arg(
+        long = "solve",
+        value_name = "PROFILE",
+        num_args = 0..=1,
+        default_missing_value = "youtube",
+        help = "Run Solver for a profile: youtube, discord, games, social, custom"
+    )]
+    pub solve: Option<String>,
+
+    #[arg(
+        long = "solve-domains",
+        value_name = "LIST",
+        help = "Custom domains for Solver (comma-separated); implies --solve custom"
+    )]
+    pub solve_domains: Option<String>,
+
+    #[arg(
+        long = "solve-diagnose",
+        help = "Diagnose blocking symptoms only without running zapret strategies"
+    )]
+    pub solve_diagnose: bool,
+
+    #[arg(
+        long = "solve-apply",
+        help = "Automatically apply verified Solver fixes after solving"
+    )]
+    pub solve_apply: bool,
+}
+
+impl SolverArgs {
+    pub fn is_requested(&self) -> bool {
+        self.solve.is_some() || self.solve_domains.is_some()
+    }
+
+    pub fn has_options(&self) -> bool {
+        self.solve_diagnose || self.solve_apply
     }
 }
 

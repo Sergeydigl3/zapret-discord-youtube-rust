@@ -27,7 +27,7 @@ pub mod cancel;
 mod checks_domain;
 mod dns;
 pub(crate) mod probe;
-mod quic;
+pub(crate) mod quic;
 
 pub mod orchestrator;
 pub mod progress;

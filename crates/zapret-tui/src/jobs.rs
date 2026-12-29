@@ -17,6 +17,7 @@ use ratatui::Frame;
 use zapret_core::firewall::QuietGuard;
 use zapret_wrapper::autotune::{self, AutotuneResults, SweepEvent};
 use zapret_wrapper::domains::{ttl, TtlEvent};
+use zapret_wrapper::solver::{self, SolverEvent, SolverReport};
 
 use crate::state::AppState;
 use crate::views::progress::{BarFormat, ProgressView};
@@ -25,6 +26,7 @@ use crate::views::progress::{BarFormat, ProgressView};
 #[derive(Debug)]
 pub enum JobOutcome {
     Autotune(Box<AutotuneResults>, bool),
+    Solver(Box<SolverReport>, bool),
     Ttl(Result<u8, String>),
 }
 
@@ -143,6 +145,29 @@ pub fn start_autotune(app: &AppState) -> Job {
         #[cfg(not(target_os = "linux"))]
         let results = autotune::run_all(&config, &mut sink, &*backend);
         JobOutcome::Autotune(Box::new(results), reporter.cancelled())
+    })
+}
+
+/// Start the Solver (diagnose + targeted tactic search) on a worker thread.
+pub fn start_solver(app: &AppState) -> Job {
+    let config = app.solver_config.clone();
+    #[cfg(target_os = "linux")]
+    let interface = app.interface().to_string();
+    let backend = app.owned_backend();
+
+    let view = ProgressView::titled(rust_i18n::t!("tui_title_solver").to_string(), BarFormat::Percent);
+
+    Job::spawn(view, move |reporter| {
+        let _quiet = QuietGuard::new();
+        let mut sink = |event: SolverEvent| -> bool {
+            reporter.update(|view| view.apply_solver(event));
+            !reporter.cancelled()
+        };
+        #[cfg(target_os = "linux")]
+        let report = solver::run_solver(&config, &mut sink, &*backend, &interface);
+        #[cfg(not(target_os = "linux"))]
+        let report = solver::run_solver(&config, &mut sink, &*backend);
+        JobOutcome::Solver(Box::new(report), reporter.cancelled())
     })
 }
 

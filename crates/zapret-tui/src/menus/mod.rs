@@ -20,6 +20,7 @@ pub mod gamefilter_menu;
 pub mod lists_menu;
 pub mod main_menu;
 pub mod service_menu;
+pub mod solver_menu;
 pub mod strategy_menu;
 pub mod tag_menu;
 pub mod ttl_menu;

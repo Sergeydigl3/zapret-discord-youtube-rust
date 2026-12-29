@@ -22,6 +22,7 @@ mod lists;
 mod main;
 mod mouse;
 mod service;
+mod solver;
 mod strategy;
 mod ttl;
 mod youtube_ws;
@@ -59,6 +60,7 @@ pub fn on_activate(app: &mut AppState) {
         | ActiveScreen::AutotunePresetSelectionSubmenu
         | ActiveScreen::AutotuneStrategiesSubmenu
         | ActiveScreen::AutotuneResultsSubmenu => autotune::activate(app),
+        ActiveScreen::SolverSubmenu | ActiveScreen::SolverResultsSubmenu => solver::activate(app),
     }
 }
 
@@ -105,6 +107,7 @@ pub fn on_cycle(app: &mut AppState, forward: bool) {
         | ActiveScreen::AutotunePresetSelectionSubmenu
         | ActiveScreen::AutotuneStrategiesSubmenu
         | ActiveScreen::AutotuneResultsSubmenu => autotune::cycle(app, forward),
+        ActiveScreen::SolverSubmenu | ActiveScreen::SolverResultsSubmenu => solver::cycle(app, forward),
         #[cfg(target_os = "windows")]
         ActiveScreen::DefenderSubmenu => {
             if forward {

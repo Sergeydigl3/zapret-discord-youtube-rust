@@ -89,6 +89,9 @@ impl Cli {
         if self.inspect.autotune_results {
             actions.push(Action::ShowAutotuneResults);
         }
+        if self.inspect.solver_report {
+            actions.push(Action::ShowSolverReport);
+        }
         if let Some(file) = &self.edit.edit_list {
             actions.push(Action::EditList(file.clone()));
         }
@@ -97,6 +100,11 @@ impl Cli {
         }
         if self.autotune.autotune {
             actions.push(Action::Autotune);
+        }
+        if self.solver.is_requested() {
+            actions.push(Action::Solve {
+                diagnose_only: self.solver.solve_diagnose,
+            });
         }
         if self.autotune.ttl_autopick {
             actions.push(Action::TtlAutopick);
@@ -140,6 +148,10 @@ impl Cli {
 
         if self.autotune.has_options() && !self.autotune.autotune {
             return Err(rust_i18n::t!("cli_err_autotune_opts").replace("{flag}", "--autotune"));
+        }
+
+        if self.solver.has_options() && !self.solver.is_requested() {
+            return Err(rust_i18n::t!("cli_err_solver_opts").replace("{flag}", "--solve"));
         }
 
         #[cfg(target_os = "linux")]

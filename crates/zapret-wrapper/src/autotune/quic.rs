@@ -315,7 +315,7 @@ fn build_initial_frames(ch: &[u8]) -> Vec<u8> {
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(super) enum ProbeOutcome {
+pub(crate) enum ProbeOutcome {
     Reply,
     NoReply,
     Error,
@@ -437,7 +437,7 @@ fn send_one_probe(sock: &std::net::UdpSocket, server_name: &str, timeout: Durati
 /// A reply indicates QUIC reachability, not a completed HTTP/3 exchange.
 /// NoReply means no matching response arrived; Error means the probe could not
 /// be completed (local socket failure, cancellation or invalid parameters).
-pub(super) fn probe_quic(addr: SocketAddr, server_name: &str, attempts: usize, timeout: Duration) -> ProbeOutcome {
+pub(crate) fn probe_quic(addr: SocketAddr, server_name: &str, attempts: usize, timeout: Duration) -> ProbeOutcome {
     if attempts == 0 || timeout.is_zero() || super::cancel::is_cancelled() {
         return ProbeOutcome::Error;
     }

@@ -159,6 +159,15 @@ fn preset_names() -> String {
         .join(", ")
 }
 
+/// Solver profile keywords, taken from the SolverPresetKind enum.
+fn solver_profile_names() -> String {
+    zapret_wrapper::solver::SolverPresetKind::ALL
+        .iter()
+        .map(|kind| kind.keyword())
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 /// Autotune protocol switches, taken from the protocol table.
 fn protocol_names() -> String {
     zapret_wrapper::autotune::types::PROTOCOL_NAMES.join(", ")
@@ -288,6 +297,26 @@ fn action_rows(command: &Command) -> Vec<HelpRow> {
         ),
         HelpRow::new(
             command,
+            "solve",
+            rust_i18n::t!("cli_opt_solve").replace("{profiles}", &solver_profile_names()),
+        ),
+        HelpRow::new(
+            command,
+            "solve_domains",
+            rust_i18n::t!("cli_opt_solve_domains").to_string(),
+        ),
+        HelpRow::new(
+            command,
+            "solve_diagnose",
+            rust_i18n::t!("cli_opt_solve_diagnose").to_string(),
+        ),
+        HelpRow::new(
+            command,
+            "solve_apply",
+            rust_i18n::t!("cli_opt_solve_apply").to_string(),
+        ),
+        HelpRow::new(
+            command,
             "service_install",
             rust_i18n::t!("cli_opt_service_install").to_string(),
         ),
@@ -392,6 +421,11 @@ fn inspect_rows(command: &Command) -> Vec<HelpRow> {
             command,
             "autotune_results",
             rust_i18n::t!("cli_opt_autotune_results").to_string(),
+        ),
+        HelpRow::new(
+            command,
+            "solver_report",
+            rust_i18n::t!("cli_opt_solver_report").to_string(),
         ),
     ]);
     rows

@@ -23,7 +23,7 @@ use crate::mouse::WHEEL_LINES;
 use crate::state::screens::DefenderMenuState;
 use crate::state::screens::{
     ActiveScreen, AutotuneMenuState, AutotuneProtocolsState, DownloadDepsMenuState, DownloadSubmenuState,
-    ExtendedMenuState, FakesMenuState, GamefilterMenuState, TtlMenuState, YoutubeWsMenuState,
+    ExtendedMenuState, FakesMenuState, GamefilterMenuState, SolverMenuState, TtlMenuState, YoutubeWsMenuState,
 };
 use crate::state::AppState;
 
@@ -56,7 +56,11 @@ pub fn on_mouse(app: &mut AppState, event: MouseEvent) {
 
 fn wheel(app: &mut AppState, event: MouseEvent, forward: bool) {
     if app.hit.scrolls_at(event.column, event.row) {
-        app.scroll_report(forward, WHEEL_LINES);
+        if app.active_screen == ActiveScreen::SolverResultsSubmenu {
+            app.scroll_solver_report(forward, WHEEL_LINES);
+        } else {
+            app.scroll_report(forward, WHEEL_LINES);
+        }
     } else {
         app.move_menu(forward);
     }
@@ -157,9 +161,8 @@ fn cursor_at(app: &mut AppState, row: usize) -> bool {
             true
         }
 
-        // The report has no cursor: it scrolls, and the wheel is the only thing
-        // that means anything on it.
-        ActiveScreen::AutotuneResultsSubmenu => false,
+        ActiveScreen::AutotuneResultsSubmenu | ActiveScreen::SolverResultsSubmenu => false,
+        ActiveScreen::SolverSubmenu => set(&SolverMenuState::ALL, row, |s| app.solver_menu = s),
     }
 }
 

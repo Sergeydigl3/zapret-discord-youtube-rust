@@ -13,7 +13,7 @@
 //! this list; see `docs/architecture.md` for the full rules.
 //!
 //! ```text
-//! L4  autotune
+//! L4  autotune, solver
 //! L3  run, plan, service, diagnose
 //! L2  lists, strategy
 //! L1  config, defender, discord, domains, fakes, platform, router
@@ -54,9 +54,9 @@ pub mod plan;
 pub mod run;
 pub mod service;
 
-// L4 — the auto-tuning feature, including its own probes. Self-contained:
-// nothing outside it uses them, so they are not a layer of their own.
+// L4 — the auto-tuning and solver features, including their own probes.
 pub mod autotune;
+pub mod solver;
 
 /// Where the downloader should put what it fetches.
 ///

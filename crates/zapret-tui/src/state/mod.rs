@@ -13,12 +13,13 @@ use zapret_wrapper::config;
 use zapret_wrapper::domains;
 use zapret_wrapper::fakes::FakesState;
 use zapret_wrapper::lists::IpsetMode;
+use zapret_wrapper::solver::{SolverConfig, SolverReport};
 use zapret_wrapper::strategy::youtube_ws::YoutubeWsMode;
 
 pub use screens::{
     ActiveScreen, AutotuneMenuState, AutotuneProtocolsState, AutotuneReportTab, DownloadDepsMenuState,
     DownloadSubmenuState, ExtendedMenuState, FakesMenuState, FakesSelectTarget, GamefilterMenuState, History,
-    MainMenuState, TtlMenuState, VersionTarget, YoutubeWsMenuState,
+    MainMenuState, SolverMenuState, TtlMenuState, VersionTarget, YoutubeWsMenuState,
 };
 
 #[cfg(target_os = "windows")]
@@ -146,6 +147,14 @@ pub struct AppState {
     pub should_run_ttl: bool,
     pub dpi_desync_ttl: Option<u8>,
     pub ttl_menu: TtlMenuState,
+
+    pub solver_config: SolverConfig,
+    pub solver_menu: SolverMenuState,
+    pub solver_custom_domains_input: String,
+    pub solver_domains_editing: bool,
+    pub solver_report: Option<SolverReport>,
+    pub solver_report_scroll: usize,
+    pub should_run_solver: bool,
 
     /// The sweep in flight, if any. While this is set the frame loop paints it
     /// instead of the menus and only reads the cancel key.
@@ -307,6 +316,15 @@ impl AppState {
             should_run_ttl: false,
             dpi_desync_ttl: config::load_ttl(),
             ttl_menu: TtlMenuState::DontTouch,
+
+            solver_config: SolverConfig::default(),
+            solver_menu: SolverMenuState::Preset,
+            solver_custom_domains_input: String::new(),
+            solver_domains_editing: false,
+            solver_report: None,
+            solver_report_scroll: 0,
+            should_run_solver: false,
+
             job: None,
         };
         app.refresh_service_status();
@@ -316,6 +334,22 @@ impl AppState {
     pub fn refresh_dep_status(&mut self) {
         self.nfqws_installed = zapret_wrapper::paths::nfqws_installed();
         self.strategies_installed = zapret_wrapper::paths::strategies_installed();
+    }
+
+    /// Re-read configuration fields that Solver's `apply_fixes` may have changed.
+    pub fn reload_from_config(&mut self) {
+        if let Ok(cfg) = config::load_config(&zapret_wrapper::paths::config_path().to_string_lossy()) {
+            if let Some(idx) = self.strategies.iter().position(|s| s == &cfg.strategy) {
+                self.selected_strategy = idx;
+                self.strategy_menu_index = idx;
+            }
+            self.tcp_gamefilter = cfg.gamefilter_tcp;
+            self.udp_gamefilter = cfg.gamefilter_udp;
+            self.dpi_desync_ttl = cfg.dpi_desync_ttl;
+        }
+        self.youtube_ws = zapret_wrapper::strategy::youtube_ws::current();
+        self.youtube_ws_menu = YoutubeWsMenuState::for_mode(self.youtube_ws);
+        self.fakes_state = zapret_wrapper::fakes::load_fakes_state();
     }
 
     #[cfg(target_os = "windows")]

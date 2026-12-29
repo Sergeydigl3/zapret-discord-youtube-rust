@@ -14,6 +14,7 @@ use zapret_wrapper::fakes::{self, FakeTarget};
 use zapret_wrapper::lists::{self, IpsetMode};
 use zapret_wrapper::paths;
 use zapret_wrapper::service;
+use zapret_wrapper::solver::{self, SolverConfig, SolverEvent, SolverPresetKind};
 use zapret_wrapper::strategy::youtube_ws::{self, YoutubeWsMode};
 
 use crate::cli::{Action, Cli, DefenderAction, ServiceAction};
@@ -141,6 +142,12 @@ fn execute(args: &Cli, action: Action) -> Result<(), String> {
             print!("{}", report);
             Ok(())
         }
+        Action::ShowSolverReport => {
+            let report =
+                solver::load_report_file().ok_or_else(|| rust_i18n::t!("cli_err_no_solver_report").to_string())?;
+            print!("{}", report);
+            Ok(())
+        }
         Action::EditList(file) => {
             let path = resolve_list_file(&file)?;
             zapret_tui::editor::open_editor(&path.to_string_lossy())
@@ -155,6 +162,7 @@ fn execute(args: &Cli, action: Action) -> Result<(), String> {
             Ok(())
         }
         Action::Autotune => run_autotune(args),
+        Action::Solve { diagnose_only } => run_solver_cli(args, diagnose_only),
         Action::TtlAutopick => run_ttl_autopick(args),
         Action::Service(action) => run_service(args, action),
         Action::Defender(action) => run_defender(action),
@@ -724,6 +732,101 @@ fn run_ttl_autopick(args: &Cli) -> Result<(), String> {
     let ttl = result?;
     cfg.dpi_desync_ttl = Some(ttl);
     config::save_config_to(&config_path(args), &cfg)?;
+    Ok(())
+}
+
+fn run_solver_cli(args: &Cli, diagnose_only: bool) -> Result<(), String> {
+    if !diagnose_only {
+        ensure_runtime_installed()?;
+        if zapret_wrapper::run::queue_in_use() {
+            return Err(rust_i18n::t!("autotune_err_nfqws_running").to_string());
+        }
+    }
+
+    let custom_domains = args
+        .solver
+        .solve_domains
+        .as_deref()
+        .map(solver::parse_custom_domains)
+        .unwrap_or_default();
+
+    let preset = match args.solver.solve.as_deref() {
+        Some(raw) => SolverPresetKind::from_keyword(raw).ok_or_else(|| {
+            rust_i18n::t!("cli_err_solver_profile")
+                .replace("{}", raw)
+                .to_string()
+        })?,
+        None if !custom_domains.is_empty() => SolverPresetKind::Custom,
+        None => SolverPresetKind::YouTube,
+    };
+
+    if preset == SolverPresetKind::Custom && custom_domains.is_empty() {
+        return Err(rust_i18n::t!("solver_err_no_domains").to_string());
+    }
+
+    let solver_cfg = SolverConfig {
+        preset,
+        custom_domains,
+        diagnose_only,
+        ..SolverConfig::default()
+    };
+
+    let cfg = effective_config(args).unwrap_or_default();
+    #[cfg(target_os = "linux")]
+    let interface = args.run.interface.clone().unwrap_or_else(|| cfg.interface.clone());
+    #[cfg(target_os = "linux")]
+    let backend = zapret_core::firewall::LinuxBackend::from_config(&cfg.backend);
+    #[cfg(target_os = "windows")]
+    let backend = zapret_core::firewall::windivert::WinDivertBackend;
+
+    let mut on_event = |event: SolverEvent| -> bool {
+        match event {
+            SolverEvent::Phase(text) => println!("\n==> {}", text),
+            SolverEvent::Step { .. } => {}
+            SolverEvent::Log { level, text } => {
+                let prefix = match level {
+                    autotune::LogLevel::Good => "  [OK]",
+                    autotune::LogLevel::Bad => "  [!!]",
+                    autotune::LogLevel::Info => "  [--]",
+                };
+                println!("{} {}", prefix, text);
+            }
+        }
+        true
+    };
+
+    #[cfg(target_os = "linux")]
+    let report = solver::run_solver(&solver_cfg, &mut on_event, &backend, &interface);
+    #[cfg(not(target_os = "linux"))]
+    let report = solver::run_solver(&solver_cfg, &mut on_event, &backend);
+
+    println!("\n=== {} [{}] ===", report.verdict.label(), report.preset_name);
+    println!("{}", report.summary);
+
+    if !report.auto_fixes.is_empty() {
+        println!("\n{}:", rust_i18n::t!("solver_section_fixes"));
+        for fix in &report.auto_fixes {
+            println!("  * {}", fix.describe());
+        }
+        if args.solver.solve_apply {
+            let applied = solver::apply_fixes(&report.auto_fixes)?;
+            println!("\n{}:", rust_i18n::t!("solver_applied_ok"));
+            for item in applied {
+                println!("  + {}", item);
+            }
+        }
+    }
+
+    if !report.manual_advice.is_empty() {
+        println!("\n{}:", rust_i18n::t!("solver_section_advice"));
+        for adv in &report.manual_advice {
+            println!("  [{}]", adv.title);
+            for step in &adv.steps {
+                println!("    - {}", step);
+            }
+        }
+    }
+
     Ok(())
 }
 

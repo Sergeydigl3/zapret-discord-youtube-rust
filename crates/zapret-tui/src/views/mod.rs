@@ -6,6 +6,7 @@
 
 pub mod progress;
 pub mod report;
+pub mod solver_report;
 
 use ratatui::style::{Color, Style};
 use ratatui::text::Span;

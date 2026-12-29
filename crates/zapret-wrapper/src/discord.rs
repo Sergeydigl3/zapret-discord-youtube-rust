@@ -56,6 +56,45 @@ const CACHE_DIR: &str = "discord_asset_cache/openh264";
 /// The Flatpak app id, which is what `flatpak kill` and `flatpak run` take.
 const FLATPAK_ID: &str = "com.discordapp.Discord";
 
+/// Check without modifying anything whether any Discord profile on this machine
+/// is missing the verified pinned `libopenh264` decoder.
+pub fn needs_openh264_fix() -> bool {
+    let own = std::env::var_os("HOME").map(PathBuf::from);
+    let mut homes: Vec<PathBuf> = match fs::read_dir("/home") {
+        Ok(entries) => entries
+            .filter_map(|entry| entry.ok())
+            .map(|entry| entry.path())
+            .filter(|path| path.is_dir())
+            .collect(),
+        Err(_) => Vec::new(),
+    };
+    if let Some(home) = &own {
+        if !homes.contains(home) {
+            homes.push(home.clone());
+        }
+    }
+    let xdg = std::env::var_os("XDG_CONFIG_HOME")
+        .filter(|dir| !dir.is_empty())
+        .map(PathBuf::from);
+
+    for home in &homes {
+        let mut dirs: Vec<PathBuf> = DATA_DIRS.iter().map(|dir| home.join(dir)).collect();
+        if own.as_deref() == Some(home.as_path()) {
+            dirs.extend(xdg.as_ref().map(|config| config.join("discord")));
+        }
+        for data in dirs {
+            if !data.is_dir() {
+                continue;
+            }
+            let target = data.join(CACHE_DIR).join(PIN_FILE);
+            if !fs::read(&target).is_ok_and(|bytes| sha256_hex(&bytes) == PIN_SHA256) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 /// Install the pinned decoder into every Discord profile on the machine.
 ///
 /// Every home under `/home`, plus this user's own, is walked, and every entry of

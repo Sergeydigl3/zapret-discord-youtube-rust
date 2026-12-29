@@ -5,7 +5,7 @@ use zapret_wrapper::lists;
 #[cfg(target_os = "linux")]
 use zapret_core::firewall::LinuxBackend;
 
-use crate::state::screens::{ActiveScreen, AutotuneMenuState, GamefilterMenuState, MainMenuState};
+use crate::state::screens::{ActiveScreen, AutotuneMenuState, GamefilterMenuState, MainMenuState, SolverMenuState};
 use crate::state::AppState;
 
 use super::on_activate;
@@ -52,6 +52,10 @@ pub fn activate(app: &mut AppState) {
             app.open(ActiveScreen::AutotuneSubmenu);
             app.autotune_menu = AutotuneMenuState::PresetSelection;
             app.has_autotune_results_file = zapret_wrapper::autotune::load_results_file().is_some();
+        }
+        MainMenuState::Solver => {
+            app.open(ActiveScreen::SolverSubmenu);
+            app.solver_menu = SolverMenuState::Preset;
         }
         MainMenuState::Extended => {
             app.open(ActiveScreen::ExtendedSubmenu);

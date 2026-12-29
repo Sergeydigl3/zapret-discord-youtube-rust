@@ -33,7 +33,8 @@ use unicode_width::UnicodeWidthStr;
 use crate::menus::{self, Menu};
 use crate::state::{
     ActiveScreen, AppState, AutotuneMenuState, AutotuneProtocolsState, DownloadDepsMenuState, DownloadSubmenuState,
-    ExtendedMenuState, FakesMenuState, GamefilterMenuState, MainMenuState, TtlMenuState, YoutubeWsMenuState,
+    ExtendedMenuState, FakesMenuState, GamefilterMenuState, MainMenuState, SolverMenuState, TtlMenuState,
+    YoutubeWsMenuState,
 };
 use crate::theme::Theme;
 use crate::views;
@@ -210,9 +211,10 @@ fn menu_for(app: &AppState) -> Menu {
         }
         ActiveScreen::AutotunePresetSelectionSubmenu => menus::autotune_menu::render_presets(app),
         ActiveScreen::AutotuneStrategiesSubmenu => menus::autotune_menu::render_strategies(app),
-        // Never reached: the report owns the whole middle band before a menu is
+        ActiveScreen::SolverSubmenu => menus::solver_menu::render(app),
+        // Never reached: the reports own the whole middle band before a menu is
         // ever asked for. Kept total so adding a screen cannot fall through.
-        ActiveScreen::AutotuneResultsSubmenu => Menu::new("", Vec::new()),
+        ActiveScreen::AutotuneResultsSubmenu | ActiveScreen::SolverResultsSubmenu => Menu::new("", Vec::new()),
     }
 }
 
@@ -262,6 +264,13 @@ fn draw_body(f: &mut Frame, app: &mut AppState, area: Rect) {
                 app.autotune_report_tab,
                 &mut app.autotune_results_index,
             );
+            return;
+        }
+    }
+    if app.active_screen == ActiveScreen::SolverResultsSubmenu {
+        if let Some(ref report) = app.solver_report {
+            app.hit.set_report(area);
+            views::solver_report::render(f, area, report, &mut app.solver_report_scroll);
             return;
         }
     }
@@ -366,6 +375,7 @@ fn help_key(app: &AppState) -> &'static str {
             MainMenuState::IpsetMode => "help_ipset",
             MainMenuState::ListsEditor => "help_lists",
             MainMenuState::Autotune => "help_autotune",
+            MainMenuState::Solver => "help_solver",
             MainMenuState::Extended => "help_extended",
             #[cfg(target_os = "linux")]
             MainMenuState::FixDiscord => "help_fix_discord",
@@ -444,6 +454,17 @@ fn help_key(app: &AppState) -> &'static str {
         ActiveScreen::AutotunePresetSelectionSubmenu => "help_autotune_presets",
         ActiveScreen::AutotuneStrategiesSubmenu => "help_autotune_strat",
         ActiveScreen::AutotuneResultsSubmenu => "help_autotune_results",
+        ActiveScreen::SolverSubmenu => match app.solver_menu {
+            SolverMenuState::Preset => "help_solver_preset",
+            SolverMenuState::CustomDomains => "help_solver_domains",
+            SolverMenuState::Mode => "help_solver_mode",
+            SolverMenuState::TtlTuning => "help_solver_ttl",
+            SolverMenuState::FakeTuning => "help_solver_fakes",
+            SolverMenuState::Results => "help_solver_results",
+            SolverMenuState::Run => "help_solver_run",
+            SolverMenuState::Back => "help_back",
+        },
+        ActiveScreen::SolverResultsSubmenu => "help_solver_report",
     }
 }
 

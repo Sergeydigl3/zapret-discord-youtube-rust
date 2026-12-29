@@ -45,6 +45,8 @@ pub enum ActiveScreen {
     AutotunePresetSelectionSubmenu,
     AutotuneStrategiesSubmenu,
     AutotuneResultsSubmenu,
+    SolverSubmenu,
+    SolverResultsSubmenu,
 }
 
 impl ActiveScreen {
@@ -75,6 +77,8 @@ impl ActiveScreen {
             Self::AutotunePresetSelectionSubmenu => rust_i18n::t!("tui_title_autotune_presets").into_owned(),
             Self::AutotuneStrategiesSubmenu => rust_i18n::t!("tui_title_autotune_strat").into_owned(),
             Self::AutotuneResultsSubmenu => rust_i18n::t!("tui_title_autotune_results").into_owned(),
+            Self::SolverSubmenu => rust_i18n::t!("tui_title_solver").into_owned(),
+            Self::SolverResultsSubmenu => rust_i18n::t!("tui_title_solver_results").into_owned(),
         }
     }
 }
@@ -152,6 +156,7 @@ pub enum MainMenuState {
     IpsetMode,
     ListsEditor,
     Autotune,
+    Solver,
     Extended,
     #[cfg(target_os = "linux")]
     FixDiscord,
@@ -226,7 +231,7 @@ impl MainMenuState {
         },
         Group {
             title: "menu_group_strategy",
-            rows: &[Self::Strategy, Self::Autotune],
+            rows: &[Self::Strategy, Self::Autotune, Self::Solver],
         },
         // The two ends of every screen, not a setting: no heading, because a
         // heading above "Run" would name a group of one decision.
@@ -631,6 +636,43 @@ impl VersionTarget {
     }
 }
 
+#[derive(PartialEq, Clone, Copy, Debug)]
+pub enum SolverMenuState {
+    Preset,
+    CustomDomains,
+    Mode,
+    TtlTuning,
+    FakeTuning,
+    Results,
+    Run,
+    Back,
+}
+
+impl SolverMenuState {
+    pub const ALL: [Self; 8] = [
+        Self::Preset,
+        Self::CustomDomains,
+        Self::Mode,
+        Self::TtlTuning,
+        Self::FakeTuning,
+        Self::Results,
+        Self::Run,
+        Self::Back,
+    ];
+
+    pub fn next(self) -> Self {
+        step_in(&Self::ALL, self, true)
+    }
+
+    pub fn prev(self) -> Self {
+        step_in(&Self::ALL, self, false)
+    }
+
+    pub fn index(self) -> usize {
+        position_in(&Self::ALL, self)
+    }
+}
+
 impl AppState {
     /// Go one step down into `screen`, remembering where we came from.
     pub fn open(&mut self, screen: ActiveScreen) {
@@ -818,6 +860,16 @@ impl AppState {
                 // once it knows how tall the tables turned out to be.
                 self.scroll_report(forward, 1);
             }
+            ActiveScreen::SolverSubmenu => {
+                self.solver_menu = if forward {
+                    self.solver_menu.next()
+                } else {
+                    self.solver_menu.prev()
+                };
+            }
+            ActiveScreen::SolverResultsSubmenu => {
+                self.scroll_solver_report(forward, 1);
+            }
         }
     }
 
@@ -838,6 +890,15 @@ impl AppState {
             self.autotune_results_index.saturating_add(lines)
         } else {
             self.autotune_results_index.saturating_sub(lines)
+        };
+    }
+
+    /// Scroll the Solver report by `lines`, never above the top.
+    pub fn scroll_solver_report(&mut self, forward: bool, lines: usize) {
+        self.solver_report_scroll = if forward {
+            self.solver_report_scroll.saturating_add(lines)
+        } else {
+            self.solver_report_scroll.saturating_sub(lines)
         };
     }
 
