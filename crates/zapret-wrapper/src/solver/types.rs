@@ -153,10 +153,7 @@ impl BlockSymptom {
 
     /// True when DNS bypass (DoH/DoT) is needed alongside or instead of DPI bypass.
     pub fn is_dns_issue(self) -> bool {
-        matches!(
-            self,
-            Self::DnsPoisoning | Self::DnsNxdomain | Self::DnsHijackTimeout
-        )
+        matches!(self, Self::DnsPoisoning | Self::DnsNxdomain | Self::DnsHijackTimeout)
     }
 }
 
@@ -354,7 +351,10 @@ pub struct TacticAttempt {
 pub enum AutoFix {
     SetStrategy(String),
     SetTtl(Option<u8>),
-    SetGamefilter { tcp: Option<bool>, udp: Option<bool> },
+    SetGamefilter {
+        tcp: Option<bool>,
+        udp: Option<bool>,
+    },
     SetYoutubeWs(YoutubeWsMode),
     SetDiscordFake(String),
     SetGamefilterFake(String),

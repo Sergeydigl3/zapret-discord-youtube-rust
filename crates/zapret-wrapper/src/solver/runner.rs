@@ -112,7 +112,12 @@ impl<'a> Emit<'a> {
     }
 
     fn log(&mut self, level: LogLevel, text: impl Into<String>) {
-        if !self.cancelled && !(self.cb)(SolverEvent::Log { level, text: text.into() }) {
+        if !self.cancelled
+            && !(self.cb)(SolverEvent::Log {
+                level,
+                text: text.into(),
+            })
+        {
             self.cancelled = true;
             trigger_cancel();
         }
@@ -364,10 +369,7 @@ pub fn run_solver(
         } else {
             LogLevel::Bad
         };
-        emit.log(
-            level,
-            format!("{} → {}/{}", strat_label, passed, solvable_total),
-        );
+        emit.log(level, format!("{} → {}/{}", strat_label, passed, solvable_total));
         attempts.push(TacticAttempt {
             name: strat_label,
             passed,
@@ -913,7 +915,13 @@ pub fn save_report_file(report: &SolverReport) -> Result<String, String> {
     }
     let mut f = fs::File::create(&path).map_err(|e| format!("{}: {}", path.display(), e))?;
 
-    let _ = writeln!(f, "=== Solver [{}] — {} ({}s) ===", report.preset_name, report.verdict.label(), report.elapsed_secs);
+    let _ = writeln!(
+        f,
+        "=== Solver [{}] — {} ({}s) ===",
+        report.preset_name,
+        report.verdict.label(),
+        report.elapsed_secs
+    );
     let _ = writeln!(f, "{}\n", report.summary);
 
     let _ = writeln!(f, "--- Diagnoses ---");

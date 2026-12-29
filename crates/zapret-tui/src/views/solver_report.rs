@@ -59,7 +59,10 @@ fn build_lines(report: &SolverReport) -> Vec<Line<'static>> {
     lines.push(Line::from(vec![
         Span::styled(format!(" {} ", report.verdict.label()), verdict_style),
         Span::styled(
-            format!(" ({}/{} • {}s)", report.verified_passed, report.verified_total, report.elapsed_secs),
+            format!(
+                " ({}/{} • {}s)",
+                report.verified_passed, report.verified_total, report.elapsed_secs
+            ),
             Theme::muted(),
         ),
     ]));
@@ -86,7 +89,10 @@ fn build_lines(report: &SolverReport) -> Vec<Line<'static>> {
             Span::raw("   "),
             Span::styled(format!("[{}]", d.primary_symptom.code()), code_style),
             Span::raw(" "),
-            Span::styled(d.domain.clone(), Style::default().fg(Color::White).add_modifier(Modifier::BOLD)),
+            Span::styled(
+                d.domain.clone(),
+                Style::default().fg(Color::White).add_modifier(Modifier::BOLD),
+            ),
             Span::raw(" — "),
             Span::styled(d.primary_symptom.label(), code_style),
         ]));

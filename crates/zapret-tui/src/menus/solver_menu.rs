@@ -37,8 +37,7 @@ pub fn render(app: &AppState) -> Menu {
 
     let domains_style = if app.solver_domains_editing {
         Theme::accent()
-    } else if app.solver_config.preset == SolverPresetKind::Custom
-        && app.solver_custom_domains_input.trim().is_empty()
+    } else if app.solver_config.preset == SolverPresetKind::Custom && app.solver_custom_domains_input.trim().is_empty()
     {
         Theme::warn()
     } else {

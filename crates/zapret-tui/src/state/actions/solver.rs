@@ -77,10 +77,7 @@ pub fn cycle(app: &mut AppState, forward: bool) {
 
 fn cycle_preset(app: &mut AppState, forward: bool) {
     let all = SolverPresetKind::ALL;
-    let pos = all
-        .iter()
-        .position(|p| *p == app.solver_config.preset)
-        .unwrap_or(0);
+    let pos = all.iter().position(|p| *p == app.solver_config.preset).unwrap_or(0);
     let next = AppState::cycle_index(pos, all.len(), forward);
     app.solver_config.preset = all[next];
 }
@@ -118,11 +115,7 @@ pub fn apply_report_fixes(app: &mut AppState) {
     match solver::apply_fixes(&fixes) {
         Ok(applied) => {
             app.reload_from_config();
-            app.status_message = Some(format!(
-                "{} ({})",
-                rust_i18n::t!("solver_applied_ok"),
-                applied.len()
-            ));
+            app.status_message = Some(format!("{} ({})", rust_i18n::t!("solver_applied_ok"), applied.len()));
         }
         Err(err) => {
             app.show_error(err);

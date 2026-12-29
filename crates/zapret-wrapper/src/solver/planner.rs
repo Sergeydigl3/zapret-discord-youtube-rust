@@ -134,11 +134,7 @@ pub fn build_plan(
 /// Rank and diversify strategies so the first few attempts cover distinct DPI
 /// families (general ALT, fake/tls, multisplit, simple/disorder, service-specific)
 /// instead of burning time on near-duplicates.
-pub fn select_diverse_strategies(
-    preset: SolverPresetKind,
-    all_strategies: &[String],
-    limit: usize,
-) -> Vec<String> {
+pub fn select_diverse_strategies(preset: SolverPresetKind, all_strategies: &[String], limit: usize) -> Vec<String> {
     if all_strategies.is_empty() || limit == 0 {
         return Vec::new();
     }

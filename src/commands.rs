@@ -751,11 +751,8 @@ fn run_solver_cli(args: &Cli, diagnose_only: bool) -> Result<(), String> {
         .unwrap_or_default();
 
     let preset = match args.solver.solve.as_deref() {
-        Some(raw) => SolverPresetKind::from_keyword(raw).ok_or_else(|| {
-            rust_i18n::t!("cli_err_solver_profile")
-                .replace("{}", raw)
-                .to_string()
-        })?,
+        Some(raw) => SolverPresetKind::from_keyword(raw)
+            .ok_or_else(|| rust_i18n::t!("cli_err_solver_profile").replace("{}", raw).to_string())?,
         None if !custom_domains.is_empty() => SolverPresetKind::Custom,
         None => SolverPresetKind::YouTube,
     };

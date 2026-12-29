@@ -101,11 +101,7 @@ pub fn diagnose_dns(domain: &str) -> DnsComparison {
             BlockSymptom::DnsNxdomain
         };
         return DnsComparison {
-            detail: format!(
-                "system_err={} doh={:?}",
-                sys_err.as_deref().unwrap_or("empty"),
-                doh_ips
-            ),
+            detail: format!("system_err={} doh={:?}", sys_err.as_deref().unwrap_or("empty"), doh_ips),
             system_ips,
             doh_ips,
             doh_reachable,
@@ -293,7 +289,7 @@ mod tests {
         resp[2] = 0x81; // QR=1, RD=1
         resp[3] = 0x80; // RA=1, RCODE=0
         resp[7] = 1; // ANCOUNT=1
-        // Answer: pointer to offset 12 (0xc0, 0x0c), TYPE=A, CLASS=IN, TTL=60, RDLEN=4, IP
+                     // Answer: pointer to offset 12 (0xc0, 0x0c), TYPE=A, CLASS=IN, TTL=60, RDLEN=4, IP
         resp.extend_from_slice(&[0xc0, 0x0c, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x3c, 0x00, 0x04]);
         resp.extend_from_slice(&[142, 250, 74, 78]);
 

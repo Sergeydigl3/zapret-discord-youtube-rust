@@ -234,7 +234,10 @@ pub fn probe_https_over_ips(domain: &str, ips: &[IpAddr], check_stream_16k: bool
         return if saw_refused && !saw_timeout {
             (BlockSymptom::TcpPortBlock, "TCP SYN refused on :443".to_string())
         } else {
-            (BlockSymptom::IpBlackhole, "TCP SYN timed out on all tested IPs".to_string())
+            (
+                BlockSymptom::IpBlackhole,
+                "TCP SYN timed out on all tested IPs".to_string(),
+            )
         };
     }
 
@@ -477,7 +480,10 @@ pub fn diagnose_target(target: &SolverTarget, in_hostlists: bool) -> DomainDiagn
     // probe directly over DoH IPs to separate DNS filtering from DPI!
     let (mut primary, mut detail) = (sys_sym, sys_detail);
     let should_try_doh = dns.symptom.is_some()
-        || matches!(primary, BlockSymptom::TlsMitm | BlockSymptom::IpBlackhole | BlockSymptom::TcpPortBlock);
+        || matches!(
+            primary,
+            BlockSymptom::TlsMitm | BlockSymptom::IpBlackhole | BlockSymptom::TcpPortBlock
+        );
 
     if should_try_doh && !dns.doh_ips.is_empty() {
         let (doh_sym, doh_detail) = probe_https_over_ips(&target.domain, &dns.doh_ips, check_16k);

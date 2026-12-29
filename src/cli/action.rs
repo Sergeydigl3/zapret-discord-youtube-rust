@@ -65,7 +65,9 @@ pub enum Action {
     EditList(String),
     EditDomains(String),
     Autotune,
-    Solve { diagnose_only: bool },
+    Solve {
+        diagnose_only: bool,
+    },
     TtlAutopick,
     Service(ServiceAction),
     Defender(DefenderAction),

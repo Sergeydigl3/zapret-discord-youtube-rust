@@ -230,8 +230,7 @@ fn handle_key(app: &mut AppState, code: KeyCode) {
     if app.solver_domains_editing {
         match code {
             KeyCode::Char(c)
-                if c.is_ascii_alphanumeric()
-                    || matches!(c, '.' | '-' | '_' | ',' | ';' | ' ' | ':' | '/') =>
+                if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | ',' | ';' | ' ' | ':' | '/') =>
             {
                 app.solver_custom_domains_input.push(c);
             }
