@@ -69,7 +69,7 @@ pub fn build_profile(kind: SolverPresetKind, custom_domains: &[String]) -> Solve
             targets: vec![
                 SolverTarget::web("youtube.com").with_quic(),
                 SolverTarget::web("youtubei.googleapis.com"),
-                SolverTarget::web("ytimg.com"),
+                SolverTarget::web("i.ytimg.com"),
                 SolverTarget::media("googlevideo.com"),
             ],
             try_youtube_ws: true,

@@ -445,7 +445,11 @@ pub fn diagnose_target(target: &SolverTarget, in_hostlists: bool) -> DomainDiagn
     } else if let Some(dns_sym) = dns.symptom {
         (dns_sym, dns.detail.clone())
     } else {
-        (BlockSymptom::DnsNxdomain, "system DNS empty".to_string())
+        // Both system DNS and DoH returned no records (e.g. bare apex domain without A/AAAA).
+        (
+            BlockSymptom::UnknownError,
+            "no A/AAAA records (system & DoH empty)".to_string(),
+        )
     };
 
     // Check IPv6 trap (A4): system DNS gave IPv6 that failed, while IPv4 succeeds.

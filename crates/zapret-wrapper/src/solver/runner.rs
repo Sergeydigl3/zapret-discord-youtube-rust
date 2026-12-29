@@ -345,8 +345,8 @@ pub fn run_solver(
             backend,
         );
 
-        let passed = match passed {
-            Ok(n) => n,
+        let (passed, failed_domains) = match passed {
+            Ok(res) => res,
             Err(err) => {
                 emit.log(LogLevel::Bad, format!("{}: {}", strat_label, err));
                 attempts.push(TacticAttempt {
@@ -369,12 +369,16 @@ pub fn run_solver(
         } else {
             LogLevel::Bad
         };
-        emit.log(level, format!("{} → {}/{}", strat_label, passed, solvable_total));
+        let detail = format_attempt_detail(&failed_domains, Some((gf_tcp, gf_udp)));
+        emit.log(
+            level,
+            format!("{} → {}/{} ({})", strat_label, passed, solvable_total, detail),
+        );
         attempts.push(TacticAttempt {
             name: strat_label,
             passed,
             total: solvable_total,
-            detail: format!("gf_tcp={} gf_udp={}", gf_tcp, gf_udp),
+            detail,
         });
 
         if best.as_ref().is_none_or(|b| passed > b.passed) {
@@ -436,21 +440,22 @@ pub fn run_solver(
                     current_best.ttl,
                     backend,
                 );
-                if let Ok(passed) = res {
+                if let Ok((passed, failed_domains)) = res {
                     let label = format!("YouTube WS: {}", mode.name());
+                    let detail = format_attempt_detail(&failed_domains, None);
                     emit.log(
                         if passed > current_best.passed {
                             LogLevel::Good
                         } else {
                             LogLevel::Info
                         },
-                        format!("{} → {}/{}", label, passed, solvable_total),
+                        format!("{} → {}/{} ({})", label, passed, solvable_total, detail),
                     );
                     attempts.push(TacticAttempt {
                         name: label,
                         passed,
                         total: solvable_total,
-                        detail: current_best.strategy.clone(),
+                        detail,
                     });
                     if best.as_ref().is_none_or(|b| passed > b.passed) {
                         let mut updated = current_best.clone();
@@ -515,21 +520,22 @@ pub fn run_solver(
                         current_best.ttl,
                         backend,
                     );
-                    if let Ok(passed) = res {
+                    if let Ok((passed, failed_domains)) = res {
                         let label = format!("UDP Fake: {}", fake.display_name);
+                        let detail = format_attempt_detail(&failed_domains, None);
                         emit.log(
                             if passed > current_best.passed {
                                 LogLevel::Good
                             } else {
                                 LogLevel::Info
                             },
-                            format!("{} → {}/{}", label, passed, solvable_total),
+                            format!("{} → {}/{} ({})", label, passed, solvable_total, detail),
                         );
                         attempts.push(TacticAttempt {
                             name: label,
                             passed,
                             total: solvable_total,
-                            detail: fake.filename.clone(),
+                            detail,
                         });
                         if best.as_ref().is_none_or(|b| passed > b.passed) {
                             let mut updated = current_best.clone();
@@ -586,21 +592,22 @@ pub fn run_solver(
                     Some(ttl),
                     backend,
                 );
-                if let Ok(passed) = res {
+                if let Ok((passed, failed_domains)) = res {
                     let label = format!("TTL={}", ttl);
+                    let detail = format_attempt_detail(&failed_domains, None);
                     emit.log(
                         if passed > current_best.passed {
                             LogLevel::Good
                         } else {
                             LogLevel::Info
                         },
-                        format!("{} → {}/{}", label, passed, solvable_total),
+                        format!("{} → {}/{} ({})", label, passed, solvable_total, detail),
                     );
                     attempts.push(TacticAttempt {
                         name: label,
                         passed,
                         total: solvable_total,
-                        detail: current_best.strategy.clone(),
+                        detail,
                     });
                     if best.as_ref().is_none_or(|b| passed > b.passed) {
                         let mut updated = current_best.clone();
@@ -638,7 +645,7 @@ fn test_combination(
     ttl_override: Option<u8>,
     backend: &dyn FirewallBackend,
     #[cfg(target_os = "linux")] interface: &str,
-) -> Result<usize, String> {
+) -> Result<(usize, Vec<String>), String> {
     let mut req = crate::plan::RunRequest::new(strategy_file, gamefilter_tcp, gamefilter_udp);
     #[cfg(target_os = "linux")]
     {
@@ -662,24 +669,48 @@ fn test_combination(
     }
 
     // Probe all solvable targets concurrently while this strategy is active.
-    let passed = std::thread::scope(|scope| {
+    let (passed, failed) = std::thread::scope(|scope| {
         let handles: Vec<_> = solvable_indices
             .iter()
             .map(|&idx| {
                 let target = &profile.targets[idx];
                 let diag = &diagnoses[idx];
-                scope.spawn(move || net_probe::verify_target_under_tactic(target, diag))
+                let domain = target.domain.clone();
+                (
+                    domain,
+                    scope.spawn(move || net_probe::verify_target_under_tactic(target, diag)),
+                )
             })
             .collect();
-        handles
-            .into_iter()
-            .map(|h| h.join().unwrap_or(false))
-            .filter(|&ok| ok)
-            .count()
+        let mut ok_count = 0usize;
+        let mut failed_domains = Vec::new();
+        for (domain, handle) in handles {
+            if handle.join().unwrap_or(false) {
+                ok_count += 1;
+            } else {
+                failed_domains.push(domain);
+            }
+        }
+        (ok_count, failed_domains)
     });
 
     crate::run::stop_quiet(backend);
-    Ok(passed)
+    Ok((passed, failed))
+}
+
+fn format_attempt_detail(failed_domains: &[String], gamefilter: Option<(bool, bool)>) -> String {
+    let mut parts = Vec::new();
+    if failed_domains.is_empty() {
+        parts.push("all OK".to_string());
+    } else {
+        parts.push(format!("fail: {}", failed_domains.join(", ")));
+    }
+    if let Some((tcp, udp)) = gamefilter {
+        if tcp || udp {
+            parts.push(format!("gf_tcp={} gf_udp={}", tcp, udp));
+        }
+    }
+    parts.join(" • ")
 }
 
 fn wait_for_daemon(timeout: Duration) -> bool {
