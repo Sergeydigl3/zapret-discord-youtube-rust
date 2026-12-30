@@ -4,7 +4,7 @@
 use zapret_wrapper::domains::PRESETS;
 use zapret_wrapper::run::queue_in_use;
 
-use crate::state::screens::{ActiveScreen, AutotuneMenuState, AutotuneProtocolsState};
+use crate::state::screens::{ActiveScreen, AutotuneMenuState, AutotuneProtocolsState, DnsWarningMenuState};
 use crate::state::AppState;
 
 use super::on_activate;
@@ -47,12 +47,25 @@ pub fn activate(app: &mut AppState) {
             AutotuneMenuState::Run => {
                 if queue_in_use() {
                     app.status_message = Some(rust_i18n::t!("autotune_err_nfqws_running").into_owned());
-                } else {
+                } else if app.autotune_config.preset_indices.is_empty() {
                     app.should_run_autotune = true;
+                } else {
+                    app.should_check_autotune_dns = true;
                 }
             }
             AutotuneMenuState::Back => {
                 app.back();
+            }
+        },
+        ActiveScreen::AutotuneDnsWarning => match app.autotune_dns_menu {
+            DnsWarningMenuState::Exit => {
+                app.autotune_dns_report = None;
+                app.back();
+                app.status_message = Some(rust_i18n::t!("dns_warning_aborted").into_owned());
+            }
+            DnsWarningMenuState::Continue => {
+                app.back();
+                app.should_run_autotune = true;
             }
         },
         ActiveScreen::AutotuneEditDomainsSubmenu => {

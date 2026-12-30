@@ -15,7 +15,8 @@ use std::sync::{Arc, Mutex};
 
 use ratatui::Frame;
 use zapret_core::firewall::QuietGuard;
-use zapret_wrapper::autotune::{self, AutotuneResults, SweepEvent};
+use zapret_wrapper::autotune::{self, AutotuneResults, LogLevel, SweepEvent};
+use zapret_wrapper::dns::DnsCheckReport;
 use zapret_wrapper::domains::{ttl, TtlEvent};
 
 use crate::state::AppState;
@@ -24,6 +25,7 @@ use crate::views::progress::{BarFormat, ProgressView};
 /// What a finished job leaves behind.
 #[derive(Debug)]
 pub enum JobOutcome {
+    DnsCheck(DnsCheckReport, bool),
     Autotune(Box<AutotuneResults>, bool),
     Ttl(Result<u8, String>),
 }
@@ -119,6 +121,33 @@ impl Job {
         }
         self.outcome.lock().ok().and_then(|mut slot| slot.take())
     }
+}
+
+/// Run the pre-flight DNS tampering check before launching autotune.
+pub fn start_dns_check(app: &AppState) -> Job {
+    let config = app.autotune_config.clone();
+    let view = ProgressView::titled(rust_i18n::t!("dns_check_title").to_string(), BarFormat::Count);
+
+    Job::spawn(view, move |reporter| {
+        let _quiet = QuietGuard::new();
+        reporter.update(|view| {
+            view.apply(SweepEvent::Phase(rust_i18n::t!("dns_check_phase").into_owned()));
+        });
+        let report = autotune::check_dns_tampering(&config, &|| reporter.cancelled(), |done, total, cmp| {
+            reporter.update(|view| {
+                view.apply(SweepEvent::Step { done, total });
+                let (level, text) = match cmp.tampering {
+                    Some(kind) => (
+                        LogLevel::Bad,
+                        format!("{} — {} ({})", cmp.domain, kind.label(), cmp.detail),
+                    ),
+                    None => (LogLevel::Good, cmp.domain.clone()),
+                };
+                view.apply(SweepEvent::Log { level, text });
+            });
+        });
+        JobOutcome::DnsCheck(report, reporter.cancelled())
+    })
 }
 
 /// Start the autotune sweep.

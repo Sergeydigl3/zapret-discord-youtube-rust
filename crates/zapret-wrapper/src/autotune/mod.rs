@@ -42,3 +42,21 @@ pub use types::{
     status_char, status_str_file, AutotuneConfig, AutotuneResults, CheckStatus, DomainCheckResult, DomainProtocolCheck,
     PresetResult, StrategyCheckResult,
 };
+
+/// Collect all domains selected by `config.preset_indices` and check them for
+/// DNS tampering (system resolver vs DoH + GeoDNS-safe TLS verification).
+pub fn check_dns_tampering<F>(
+    config: &AutotuneConfig,
+    is_cancelled: &(dyn Fn() -> bool + Sync),
+    on_progress: F,
+) -> crate::dns::DnsCheckReport
+where
+    F: FnMut(usize, usize, &crate::dns::DnsComparison),
+{
+    let domains: Vec<String> = config
+        .preset_indices
+        .iter()
+        .flat_map(|&idx| crate::domains::get_domains_for_preset(idx))
+        .collect();
+    crate::dns::check_domains(&domains, is_cancelled, on_progress)
+}

@@ -22,8 +22,8 @@ use crate::mouse::WHEEL_LINES;
 #[cfg(target_os = "windows")]
 use crate::state::screens::DefenderMenuState;
 use crate::state::screens::{
-    ActiveScreen, AutotuneMenuState, AutotuneProtocolsState, DownloadDepsMenuState, DownloadSubmenuState,
-    ExtendedMenuState, FakesMenuState, GamefilterMenuState, TtlMenuState, YoutubeWsMenuState,
+    ActiveScreen, AutotuneMenuState, AutotuneProtocolsState, DnsWarningMenuState, DownloadDepsMenuState,
+    DownloadSubmenuState, ExtendedMenuState, FakesMenuState, GamefilterMenuState, TtlMenuState, YoutubeWsMenuState,
 };
 use crate::state::AppState;
 
@@ -113,6 +113,7 @@ fn cursor_at(app: &mut AppState, row: usize) -> bool {
             app.autotune_menu = s;
             app.autotune_menu_index = s.index();
         }),
+        ActiveScreen::AutotuneDnsWarning => set(&DnsWarningMenuState::ALL, row, |s| app.autotune_dns_menu = s),
         ActiveScreen::AutotuneProtocolsSubmenu => {
             set(&AutotuneProtocolsState::ALL, row, |s| app.autotune_protocols_menu = s)
         }

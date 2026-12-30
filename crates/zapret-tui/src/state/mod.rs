@@ -10,15 +10,16 @@ pub mod screens;
 use zapret_gen::Generation;
 use zapret_wrapper::autotune::{AutotuneConfig, AutotuneResults};
 use zapret_wrapper::config;
+use zapret_wrapper::dns::DnsCheckReport;
 use zapret_wrapper::domains;
 use zapret_wrapper::fakes::FakesState;
 use zapret_wrapper::lists::IpsetMode;
 use zapret_wrapper::strategy::youtube_ws::YoutubeWsMode;
 
 pub use screens::{
-    ActiveScreen, AutotuneMenuState, AutotuneProtocolsState, AutotuneReportTab, DownloadDepsMenuState,
-    DownloadSubmenuState, ExtendedMenuState, FakesMenuState, FakesSelectTarget, GamefilterMenuState, History,
-    MainMenuState, TtlMenuState, VersionTarget, YoutubeWsMenuState,
+    ActiveScreen, AutotuneMenuState, AutotuneProtocolsState, AutotuneReportTab, DnsWarningMenuState,
+    DownloadDepsMenuState, DownloadSubmenuState, ExtendedMenuState, FakesMenuState, FakesSelectTarget,
+    GamefilterMenuState, History, MainMenuState, TtlMenuState, VersionTarget, YoutubeWsMenuState,
 };
 
 #[cfg(target_os = "windows")]
@@ -131,6 +132,8 @@ pub struct AppState {
 
     pub autotune_config: AutotuneConfig,
     pub autotune_results: Option<AutotuneResults>,
+    pub autotune_dns_report: Option<DnsCheckReport>,
+    pub autotune_dns_menu: DnsWarningMenuState,
     pub has_autotune_results_file: bool,
     pub autotune_menu: AutotuneMenuState,
     pub autotune_menu_index: usize,
@@ -139,6 +142,7 @@ pub struct AppState {
     pub autotune_strat_index: usize,
     pub autotune_results_index: usize,
     pub autotune_report_tab: AutotuneReportTab,
+    pub should_check_autotune_dns: bool,
     pub should_run_autotune: bool,
     pub autotune_running: bool,
     pub autotune_request_editing: bool,
@@ -292,6 +296,8 @@ impl AppState {
 
             autotune_config,
             autotune_results: None,
+            autotune_dns_report: None,
+            autotune_dns_menu: DnsWarningMenuState::Exit,
             has_autotune_results_file: zapret_wrapper::autotune::load_results_file().is_some(),
             autotune_menu: AutotuneMenuState::PresetSelection,
             autotune_menu_index: 0,
@@ -300,6 +306,7 @@ impl AppState {
             autotune_strat_index: 0,
             autotune_results_index: 0,
             autotune_report_tab: AutotuneReportTab::Summary,
+            should_check_autotune_dns: false,
             should_run_autotune: false,
             autotune_running: false,
             autotune_request_editing: false,

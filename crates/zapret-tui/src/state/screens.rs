@@ -40,6 +40,7 @@ pub enum ActiveScreen {
     FakesSubmenu,
     FakesSelectSubmenu,
     AutotuneSubmenu,
+    AutotuneDnsWarning,
     AutotuneEditDomainsSubmenu,
     AutotuneProtocolsSubmenu,
     AutotunePresetSelectionSubmenu,
@@ -70,6 +71,7 @@ impl ActiveScreen {
             Self::ServiceSubmenu => rust_i18n::t!("tui_title_service").into_owned(),
             Self::ListsEditorSubmenu => rust_i18n::t!("tui_title_lists").into_owned(),
             Self::AutotuneSubmenu => rust_i18n::t!("tui_title_autotune").into_owned(),
+            Self::AutotuneDnsWarning => rust_i18n::t!("tui_title_dns_warning").into_owned(),
             Self::AutotuneEditDomainsSubmenu => rust_i18n::t!("tui_title_autotune_edit_domains").into_owned(),
             Self::AutotuneProtocolsSubmenu => rust_i18n::t!("tui_title_autotune_proto").into_owned(),
             Self::AutotunePresetSelectionSubmenu => rust_i18n::t!("tui_title_autotune_presets").into_owned(),
@@ -532,6 +534,28 @@ impl AutotuneMenuState {
 }
 
 #[derive(PartialEq, Clone, Copy, Debug)]
+pub enum DnsWarningMenuState {
+    Exit,
+    Continue,
+}
+
+impl DnsWarningMenuState {
+    pub const ALL: [Self; 2] = [Self::Exit, Self::Continue];
+
+    pub fn next(self) -> Self {
+        step_in(&Self::ALL, self, true)
+    }
+
+    pub fn prev(self) -> Self {
+        step_in(&Self::ALL, self, false)
+    }
+
+    pub fn index(self) -> usize {
+        position_in(&Self::ALL, self)
+    }
+}
+
+#[derive(PartialEq, Clone, Copy, Debug)]
 pub enum AutotuneProtocolsState {
     Http,
     Tls12,
@@ -792,6 +816,13 @@ impl AppState {
                     self.autotune_menu.prev()
                 };
                 self.autotune_menu_index = self.autotune_menu.index();
+            }
+            ActiveScreen::AutotuneDnsWarning => {
+                self.autotune_dns_menu = if forward {
+                    self.autotune_dns_menu.next()
+                } else {
+                    self.autotune_dns_menu.prev()
+                };
             }
             ActiveScreen::AutotuneProtocolsSubmenu => {
                 self.autotune_protocols_menu = if forward {

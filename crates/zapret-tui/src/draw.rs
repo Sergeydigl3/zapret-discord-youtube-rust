@@ -25,15 +25,16 @@ use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{
-    Block, BorderType, List, ListItem, ListState, Paragraph, Scrollbar, ScrollbarOrientation, ScrollbarState,
+    Block, BorderType, List, ListItem, ListState, Paragraph, Scrollbar, ScrollbarOrientation, ScrollbarState, Wrap,
 };
 use ratatui::Frame;
 use unicode_width::UnicodeWidthStr;
 
 use crate::menus::{self, Menu};
 use crate::state::{
-    ActiveScreen, AppState, AutotuneMenuState, AutotuneProtocolsState, DownloadDepsMenuState, DownloadSubmenuState,
-    ExtendedMenuState, FakesMenuState, GamefilterMenuState, MainMenuState, TtlMenuState, YoutubeWsMenuState,
+    ActiveScreen, AppState, AutotuneMenuState, AutotuneProtocolsState, DnsWarningMenuState, DownloadDepsMenuState,
+    DownloadSubmenuState, ExtendedMenuState, FakesMenuState, GamefilterMenuState, MainMenuState, TtlMenuState,
+    YoutubeWsMenuState,
 };
 use crate::theme::Theme;
 use crate::views;
@@ -210,9 +211,9 @@ fn menu_for(app: &AppState) -> Menu {
         }
         ActiveScreen::AutotunePresetSelectionSubmenu => menus::autotune_menu::render_presets(app),
         ActiveScreen::AutotuneStrategiesSubmenu => menus::autotune_menu::render_strategies(app),
-        // Never reached: the report owns the whole middle band before a menu is
-        // ever asked for. Kept total so adding a screen cannot fall through.
-        ActiveScreen::AutotuneResultsSubmenu => Menu::new("", Vec::new()),
+        // Never reached: dedicated body renderers handle these screens before a
+        // menu is ever asked for. Kept total so adding a screen cannot fall through.
+        ActiveScreen::AutotuneDnsWarning | ActiveScreen::AutotuneResultsSubmenu => Menu::new("", Vec::new()),
     }
 }
 
@@ -248,8 +249,12 @@ fn list_items(menu: &Menu) -> Vec<ListItem<'static>> {
         .collect()
 }
 
-/// Paint the middle band: the report where there is one, a menu everywhere else.
+/// Paint the middle band: the report or DNS warning where active, a menu everywhere else.
 fn draw_body(f: &mut Frame, app: &mut AppState, area: Rect) {
+    if app.active_screen == ActiveScreen::AutotuneDnsWarning {
+        draw_dns_warning(f, app, area);
+        return;
+    }
     // The report is tables, not rows: it scrolls by a line and has no cursor,
     // so it takes the whole band and never goes through the menu pipeline.
     if app.active_screen == ActiveScreen::AutotuneResultsSubmenu {
@@ -266,6 +271,108 @@ fn draw_body(f: &mut Frame, app: &mut AppState, area: Rect) {
         }
     }
     draw_menu(f, app, area);
+}
+
+fn draw_dns_warning(f: &mut Frame, app: &mut AppState, area: Rect) {
+    let title = rust_i18n::t!("dns_warning_title").into_owned();
+    let block = Block::bordered()
+        .border_type(BorderType::Rounded)
+        .border_style(Theme::warn())
+        .title(Line::from(Span::styled(
+            format!(" {} ", title.trim()),
+            Theme::warn().add_modifier(Modifier::BOLD),
+        )));
+    let inner = block.inner(area);
+    f.render_widget(block, area);
+    if inner.height == 0 || inner.width == 0 {
+        return;
+    }
+
+    let action_height = 2u16.min(inner.height);
+    let [info_area, sep_area, actions_area] = Layout::vertical([
+        Constraint::Fill(1),
+        Constraint::Length(u16::from(inner.height > action_height)),
+        Constraint::Length(action_height),
+    ])
+    .areas(inner);
+
+    let _ = sep_area;
+
+    if info_area.height > 0 {
+        let mut lines: Vec<Line<'static>> = Vec::new();
+        let (tampered_count, total_checked) = app
+            .autotune_dns_report
+            .as_ref()
+            .map(|r| (r.tampered.len(), r.total_checked))
+            .unwrap_or((0, 0));
+
+        let summary = rust_i18n::t!("dns_warning_body")
+            .replace("{count}", &tampered_count.to_string())
+            .replace("{total}", &total_checked.to_string());
+        lines.push(Line::from(Span::styled(
+            summary,
+            Theme::warn().add_modifier(Modifier::BOLD),
+        )));
+        lines.push(Line::from(Span::styled(
+            rust_i18n::t!("dns_warning_advice").into_owned(),
+            Theme::label(),
+        )));
+
+        // Reserve lines for the wrapped header (roughly 4 lines) and list as
+        // many affected domains as comfortably fit in the remaining space.
+        if let Some(report) = app.autotune_dns_report.as_ref() {
+            let max_domains = info_area.height.saturating_sub(5) as usize;
+            if max_domains > 0 && !report.tampered.is_empty() {
+                lines.push(Line::raw(""));
+                let show = if report.tampered.len() > max_domains {
+                    max_domains.saturating_sub(1)
+                } else {
+                    report.tampered.len()
+                };
+                for cmp in report.tampered.iter().take(show) {
+                    let reason = cmp.tampering.map(|t| t.label()).unwrap_or_default();
+                    let entry = format!(" ✖ {} — {} ({})", cmp.domain, reason, cmp.detail);
+                    lines.push(Line::from(Span::styled(
+                        views::fit(&entry, info_area.width),
+                        Theme::bad(),
+                    )));
+                }
+                let hidden = report.tampered.len().saturating_sub(show);
+                if hidden > 0 {
+                    let more = rust_i18n::t!("dns_warning_more").replace("{}", &hidden.to_string());
+                    lines.push(Line::from(Span::styled(format!("   {more}"), Theme::muted())));
+                }
+            }
+        }
+
+        f.render_widget(Paragraph::new(lines).wrap(Wrap { trim: true }), info_area);
+    }
+
+    let menu = Menu::new(
+        "",
+        vec![
+            menus::Row::new(rust_i18n::t!("dns_warning_btn_exit")),
+            menus::Row::new(rust_i18n::t!("dns_warning_btn_continue")),
+        ],
+    )
+    .at(app.autotune_dns_menu.index());
+
+    let list = List::new(list_items(&menu))
+        .highlight_symbol(MARKER)
+        .highlight_style(Theme::selection());
+    let mut state = ListState::default().with_selected(Some(menu.index));
+    f.render_stateful_widget(list, actions_area, &mut state);
+
+    let visible = menu.rows.len().min(actions_area.height as usize);
+    let rows = (0..visible)
+        .map(|row| Rect {
+            x: actions_area.x,
+            y: actions_area.y + row as u16,
+            width: actions_area.width,
+            height: 1,
+        })
+        .collect();
+    app.hit.set_menu(actions_area, rows);
 }
 
 fn draw_menu(f: &mut Frame, app: &mut AppState, area: Rect) {
@@ -436,6 +543,10 @@ fn help_key(app: &AppState) -> &'static str {
             AutotuneMenuState::Run => "help_autotune_run",
             AutotuneMenuState::Back => "help_back",
         },
+        ActiveScreen::AutotuneDnsWarning => match app.autotune_dns_menu {
+            DnsWarningMenuState::Exit => "help_dns_warning_exit",
+            DnsWarningMenuState::Continue => "help_dns_warning_continue",
+        },
         ActiveScreen::AutotuneProtocolsSubmenu => match app.autotune_protocols_menu {
             AutotuneProtocolsState::Back => "help_back",
             _ => "help_autotune_toggle",
@@ -512,6 +623,12 @@ pub fn draw(f: &mut Frame, app: &mut AppState) {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+    use ratatui::backend::TestBackend;
+    use ratatui::Terminal;
+    use std::net::{IpAddr, Ipv4Addr};
+    use zapret_wrapper::dns::{DnsCheckReport, DnsComparison, DnsTampering};
+
     /// Terminals disagree on how wide an emoji followed by U+FE0F is: the
     /// width table calls it one cell, many terminals draw two. The mismatch
     /// shifts the rest of the line and leaves stale characters behind when the
@@ -527,5 +644,47 @@ mod tests {
                 "UI text must not rely on the emoji presentation selector"
             );
         }
+    }
+
+    #[test]
+    fn dns_warning_renders_and_supports_exit_or_continue() {
+        let report = DnsCheckReport {
+            total_checked: 2,
+            doh_reachable: true,
+            tampered: vec![DnsComparison {
+                domain: "discord.com".into(),
+                system_ips: vec![IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1))],
+                doh_ips: vec![IpAddr::V4(Ipv4Addr::new(162, 159, 135, 232))],
+                doh_reachable: true,
+                tampering: Some(DnsTampering::SinkholeIp),
+                detail: "system=127.0.0.1 vs DoH=162.159.135.232".into(),
+            }],
+        };
+
+        let mut app = AppState::new(vec!["general.bat".into()], "2.4.0");
+        app.open(ActiveScreen::AutotuneSubmenu);
+        app.autotune_dns_report = Some(report.clone());
+        app.autotune_dns_menu = DnsWarningMenuState::Exit;
+        app.open(ActiveScreen::AutotuneDnsWarning);
+
+        for (w, h) in [(80, 24), (50, 12)] {
+            let mut terminal = Terminal::new(TestBackend::new(w, h)).unwrap();
+            terminal.draw(|f| draw(f, &mut app)).unwrap();
+        }
+
+        // Default selection is Exit: activating cancels without starting autotune.
+        crate::state::actions::on_activate(&mut app);
+        assert_eq!(app.active_screen, ActiveScreen::AutotuneSubmenu);
+        assert!(!app.should_run_autotune);
+
+        // Selecting Continue returns to AutotuneSubmenu and triggers the sweep.
+        app.autotune_dns_report = Some(report);
+        app.autotune_dns_menu = DnsWarningMenuState::Exit;
+        app.open(ActiveScreen::AutotuneDnsWarning);
+        app.next_menu();
+        assert_eq!(app.autotune_dns_menu, DnsWarningMenuState::Continue);
+        crate::state::actions::on_activate(&mut app);
+        assert_eq!(app.active_screen, ActiveScreen::AutotuneSubmenu);
+        assert!(app.should_run_autotune);
     }
 }

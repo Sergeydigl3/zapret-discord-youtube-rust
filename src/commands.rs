@@ -4,6 +4,7 @@
 //! applies the persistent settings first and then performs that one action, so
 //! a script can configure and run the program without ever drawing a frame.
 
+use std::io::{self, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 
 use zapret_gen::Generation;
@@ -518,6 +519,39 @@ fn run_autotune(args: &Cli) -> Result<(), String> {
 
     let _cfg = effective_config(args)?;
     let autotune_config = build_autotune_config(args)?;
+
+    println!("== {} ==", rust_i18n::t!("dns_check_phase"));
+    let dns_report = autotune::check_dns_tampering(&autotune_config, &|| false, |_, _, _| {});
+    if dns_report.has_tampering() {
+        eprintln!();
+        eprintln!("{}", rust_i18n::t!("dns_warning_title"));
+        eprintln!(
+            "{}",
+            rust_i18n::t!("dns_warning_body")
+                .replace("{count}", &dns_report.tampered.len().to_string())
+                .replace("{total}", &dns_report.total_checked.to_string())
+        );
+        eprintln!("{}", rust_i18n::t!("dns_warning_advice"));
+        for cmp in &dns_report.tampered {
+            let reason = cmp.tampering.map(|t| t.label()).unwrap_or_default();
+            eprintln!("  ✖ {} — {} ({})", cmp.domain, reason, cmp.detail);
+        }
+        eprintln!();
+
+        if io::stdin().is_terminal() {
+            print!("{}", rust_i18n::t!("dns_warning_cli_prompt"));
+            let _ = io::stdout().flush();
+            let mut answer = String::new();
+            let _ = io::stdin().read_line(&mut answer);
+            let proceed = matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes" | "д" | "да");
+            if !proceed {
+                println!("{}", rust_i18n::t!("dns_warning_aborted"));
+                return Ok(());
+            }
+        } else {
+            return Err(rust_i18n::t!("dns_warning_aborted").to_string());
+        }
+    }
 
     #[cfg(target_os = "linux")]
     let interface = args.run.interface.clone().unwrap_or_else(|| _cfg.interface.clone());

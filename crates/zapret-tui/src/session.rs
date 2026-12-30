@@ -16,7 +16,7 @@ use std::sync::mpsc::RecvTimeoutError;
 
 use crate::draw::draw;
 use crate::event::{drain_events, EventReader};
-use crate::jobs::{start_autotune, start_ttl, JobOutcome};
+use crate::jobs::{start_autotune, start_dns_check, start_ttl, JobOutcome};
 use crate::state::actions;
 use crate::state::{ActiveScreen, AppState};
 use crate::tasks;
@@ -106,6 +106,23 @@ fn finish_job(app: &mut AppState) {
     app.job = None;
 
     match outcome {
+        JobOutcome::DnsCheck(report, cancelled) => {
+            if cancelled {
+                app.autotune_running = false;
+                app.status_message = Some(rust_i18n::t!("autotune_cancelled").into_owned());
+            } else if report.has_tampering() {
+                app.autotune_running = false;
+                app.autotune_dns_report = Some(report);
+                app.autotune_dns_menu = crate::state::DnsWarningMenuState::Exit;
+                app.open(ActiveScreen::AutotuneDnsWarning);
+            } else {
+                // DNS looks clean: go straight into the autotune sweep.
+                app.autotune_dns_report = None;
+                app.autotune_running = true;
+                app.job = Some(start_autotune(app));
+                return;
+            }
+        }
         JobOutcome::Autotune(results, cancelled) => {
             app.autotune_results = Some(*results);
             app.has_autotune_results_file = true;
@@ -167,6 +184,12 @@ fn dispatch(
 
     if let Some(file_path) = app.should_open_editor.take() {
         tasks::edit::open_in_editor(app, &file_path, terminal, rx, reader)?;
+    }
+
+    if app.should_check_autotune_dns {
+        app.should_check_autotune_dns = false;
+        app.autotune_running = true;
+        app.job = Some(start_dns_check(app));
     }
 
     if app.should_run_autotune {

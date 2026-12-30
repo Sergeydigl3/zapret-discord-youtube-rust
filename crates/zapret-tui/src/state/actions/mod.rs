@@ -54,6 +54,7 @@ pub fn on_activate(app: &mut AppState) {
         ActiveScreen::ServiceSubmenu => service::activate(app),
         ActiveScreen::ListsEditorSubmenu => lists::activate(app),
         ActiveScreen::AutotuneSubmenu
+        | ActiveScreen::AutotuneDnsWarning
         | ActiveScreen::AutotuneEditDomainsSubmenu
         | ActiveScreen::AutotuneProtocolsSubmenu
         | ActiveScreen::AutotunePresetSelectionSubmenu
@@ -100,6 +101,7 @@ pub fn on_cycle(app: &mut AppState, forward: bool) {
             }
         }
         ActiveScreen::AutotuneSubmenu
+        | ActiveScreen::AutotuneDnsWarning
         | ActiveScreen::AutotuneEditDomainsSubmenu
         | ActiveScreen::AutotuneProtocolsSubmenu
         | ActiveScreen::AutotunePresetSelectionSubmenu
