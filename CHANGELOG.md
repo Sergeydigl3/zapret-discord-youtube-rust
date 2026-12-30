@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.5.0](https://github.com/Sergeydigl3/zapret-discord-youtube-rust/compare/zapret-rust-v2.4.0...zapret-rust-v2.5.0) (2026-12-30)
+
+
+### 🚀 Новые функции
+
+* **autotune:** warn on DNS tampering before sweep ([cbcc1cf](https://github.com/Sergeydigl3/zapret-discord-youtube-rust/commit/cbcc1cf9f7addf51220c38044003fbab414d96ba))
+
 ## [2.4.0](https://github.com/Sergeydigl3/zapret-discord-youtube-rust/compare/zapret-rust-v2.3.0...zapret-rust-v2.4.0) (2026-12-24)
 
 
