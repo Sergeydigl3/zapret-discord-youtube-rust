@@ -4,6 +4,9 @@ use std::env;
 use std::path::PathBuf;
 use std::process::Command;
 
+/// Marker passed to the child started for UAC/Windows Terminal elevation.
+const RELAUNCH_ENV: &str = "ZAPRET_ADMIN_RELAUNCH";
+
 /// Ensures that the current process is running with elevated (Administrator) privileges.
 /// If not, it requests UAC elevation and exits the current process.
 ///
@@ -18,8 +21,20 @@ pub fn ensure_admin() {
         return;
     }
 
+    if env::var_os(RELAUNCH_ENV).is_some() {
+        // Our own relaunch: stop here, do not spawn another copy.
+        if elevated {
+            return;
+        }
+        eprintln!("Failed to elevate privileges. Please run as Administrator.");
+        std::process::exit(1);
+    }
+
     let exe_path = env::current_exe().unwrap();
     let cwd = env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+
+    // Tag the replacement process so it stops at the check above.
+    env::set_var(RELAUNCH_ENV, "1");
 
     if wt_available() {
         let verb = if elevated { "" } else { " -Verb RunAs" };
@@ -39,6 +54,11 @@ pub fn ensure_admin() {
         }
         eprintln!("Failed to elevate privileges. Please run as Administrator.");
         std::process::exit(1);
+    }
+
+    if elevated {
+        // No Windows Terminal to hop into; keep the current console.
+        return;
     }
 
     // Not elevated and Windows Terminal is unavailable: relaunch with UAC in
