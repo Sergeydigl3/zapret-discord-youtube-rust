@@ -20,6 +20,9 @@ jobs:
           - target: x86_64-unknown-linux-musl
             output-binary: zapret-rust-linux-x86_64
             src-binary: zapret-rust
+          - target: aarch64-unknown-linux-musl
+            output-binary: zapret-rust-linux-aarch64
+            src-binary: zapret-rust
           - target: x86_64-pc-windows-gnu
             output-binary: zapret-rust-windows-x86_64.exe
             src-binary: zapret-rust.exe
